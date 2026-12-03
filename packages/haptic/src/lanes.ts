@@ -10,8 +10,7 @@ export interface NativeHapticBackend {
 
 type Calls = { [Kind in HapticKind]: () => unknown };
 interface Installation { calls: Calls | null; resolved: boolean; retired: boolean; previous?: Installation }
-interface Flight { timer?: ReturnType<typeof setTimeout>; revision: number }
-interface Lane { flight?: Flight; trailing: boolean }
+interface Lane { trailing: boolean; token: number; revision: number; deadline: number }
 /** Stop tracking hung native calls after one second; never replay their stale taps. */
 const TIMEOUT = 1000;
 function compile(backend: NativeHapticBackend): Calls {
@@ -26,17 +25,44 @@ function compile(backend: NativeHapticBackend): Calls {
 export function createHapticLanes(resolveDefault: () => NativeHapticBackend | null) {
   const root: Installation = { calls: null, resolved: false, retired: false };
   let current = root;
-  const lanes = new Map<HapticKind, Lane>();
-  function reset(): void {
-    for (const lane of lanes.values()) {
-      clearTimeout(lane.flight?.timer);
-      lane.flight = undefined;
-      lane.trailing = false;
+  const lanes: Partial<Record<HapticKind, Lane>> = {};
+  let nextToken = 0;
+  let queued = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  function stop(): void {
+    if (timer) { clearTimeout(timer); timer = undefined; }
+  }
+  function sweep(): void {
+    queued = false;
+    let now = 0, next = Infinity;
+    for (const kind in lanes) {
+      const lane = lanes[kind as HapticKind]!;
+      if (!lane.token) continue;
+      now ||= Date.now();
+      const deadline = lane.deadline || (lane.deadline = now + TIMEOUT);
+      if (now >= deadline) { lane.token = 0; lane.trailing = false; }
+      else if (deadline < next) next = deadline;
     }
-    lanes.clear();
+    if (next === Infinity) stop();
+    else if (!timer) timer = setTimeout(() => { timer = undefined; sweep(); }, next - now);
+  }
+  function reset(): void {
+    stop();
+    for (const kind in lanes) { const lane = lanes[kind as HapticKind]!; lane.token = 0; lane.trailing = false; }
+  }
+  function settle(kind: HapticKind, lane: Lane, token: number, expired: boolean): void {
+    if (lane.token !== token) return;
+    lane.token = 0;
+    const replay = lane.trailing && !expired && lane.revision === disabledRevision();
+    lane.trailing = false;
+    if (replay) fire(kind);
+    else if (timer) sweep();
   }
   function fire(kind: HapticKind): void {
     if (!hapticsEnabled()) return;
+    let lane = lanes[kind];
+    if (lane?.token) { lane.trailing = true; return; }
     try {
       if (!current.resolved) {
         const backend = resolveDefault();
@@ -45,29 +71,19 @@ export function createHapticLanes(resolveDefault: () => NativeHapticBackend | nu
       }
       // Check silence before queuing anything.
       if (!current.calls) return;
-      let lane = lanes.get(kind);
-      if (!lane) { lane = { trailing: false }; lanes.set(kind, lane); }
-      if (lane.flight) { lane.trailing = true; return; }
-      const installation = current;
-      const active = lane;
-      const flight: Flight = { revision: disabledRevision() };
-      active.flight = flight;
-      const settle = (expired = false) => {
-        if (active.flight !== flight || current !== installation) return;
-        clearTimeout(flight.timer);
-        active.flight = undefined;
-        const replay = active.trailing && !expired && flight.revision === disabledRevision();
-        active.trailing = false;
-        if (replay) fire(kind);
-      };
+      lane ??= (lanes[kind] = { trailing: false, token: 0, revision: 0, deadline: 0 });
+      const token = lane.token = ++nextToken;
+      lane.revision = disabledRevision();
+      lane.deadline = 0;
       try {
         const pending = current.calls[kind]();
         const then = (pending as PromiseLike<unknown> | null | undefined)?.then;
         if (typeof then === 'function') {
-          flight.timer = setTimeout(() => settle(true), TIMEOUT);
-          then.call(pending, () => settle(), () => settle());
-        } else settle();
-      } catch { settle(true); }
+          const done = () => settle(kind, lane!, token, false);
+          then.call(pending, done, done);
+          if (lane.token === token && !queued) { queued = true; queueMicrotask(sweep); }
+        } else settle(kind, lane, token, false);
+      } catch { settle(kind, lane, token, true); }
     } catch { /* A failed default resolver remains unresolved and can recover on the next cue. */ }
   }
   return {

@@ -38,22 +38,28 @@ const MAX_EVENTS = 64;
 const MAX_ENTRIES = 1024;
 const MAX_TOTAL_MS = 10000;
 export interface FeedbackPulse { duration: number; delay: number; intensity: number }
+export interface PreparedFeedback { events: FeedbackPulse[]; pattern: number[]; hasPulse: boolean }
+
+const presetCache: Partial<Record<string, PreparedFeedback>> = {};
 
 /** Validate, bound and encode both imperative and component feedback identically. */
-export function prepareFeedback(input: HapticInput, options?: TriggerOptions): { events: FeedbackPulse[]; pattern: number[] } | null {
+export function prepareFeedback(input: HapticInput, options?: TriggerOptions): PreparedFeedback | null {
   let values: readonly Vibration[];
+  const cacheable = typeof input === 'string' && options?.intensity === undefined;
   if (typeof input === 'number') values = [{ duration: input }];
   else if (typeof input === 'string') {
     if (!Object.prototype.hasOwnProperty.call(defaultPatterns, input)) return null;
+    if (cacheable && presetCache[input]) return presetCache[input]!;
     values = defaultPatterns[input as keyof typeof defaultPatterns].pattern;
   } else {
     const raw = Array.isArray(input) ? input : input?.pattern;
     if (!Array.isArray(raw) || raw.length > MAX_EVENTS * 2) return null;
-    if (raw.every(value => typeof value === 'number')) {
-      if (raw.some(value => !Number.isFinite(value) || value < 0)) return null;
+    if (raw.length > 0 && typeof raw[0] === 'number') {
       const converted: Vibration[] = [];
-      for (let index = 0; index < raw.length; index += 2) {
-        converted.push({ duration: raw[index], delay: index === 0 ? 0 : raw[index - 1] });
+      for (let index = 0; index < raw.length; index++) {
+        const value = raw[index];
+        if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return null;
+        if (index % 2 === 0) converted.push({ duration: value, delay: index === 0 ? 0 : (raw[index - 1] as number) });
       }
       values = converted;
     } else values = raw as Vibration[];
@@ -64,9 +70,11 @@ export function prepareFeedback(input: HapticInput, options?: TriggerOptions): {
   const events: FeedbackPulse[] = [];
   const pattern: number[] = [];
   let total = 0;
+  let hasPulse = false;
   // Append a segment by phase, merging adjacent segments of the same phase.
   const append = (duration: number, on: boolean) => {
     if (duration <= 0) return;
+    if (on) hasPulse = true;
     const last = pattern.length - 1;
     if (last >= 0 && (last % 2 === 0) === on) pattern[last] += duration;
     else {
@@ -97,7 +105,9 @@ export function prepareFeedback(input: HapticInput, options?: TriggerOptions): {
     }
     if (pattern.length > MAX_ENTRIES) return null;
   }
-  return { events, pattern };
+  const prepared: PreparedFeedback = { events, pattern, hasPulse };
+  if (cacheable) presetCache[input] = prepared;
+  return prepared;
 }
 
 export function vibrationPattern(input: HapticInput, options?: TriggerOptions): number[] | null {
@@ -109,12 +119,10 @@ export async function triggerHaptic(cue: HapticInput = 'selection', options?: Tr
   try {
     const reason = unavailableReason();
     if (reason !== undefined) return { delivered: false, mechanism: 'none', reason };
-    const pattern = vibrationPattern(cue, options);
-    if (!pattern) return { delivered: false, mechanism: 'none', reason: 'invalid-input' };
-    if (!pattern.some((duration, index) => index % 2 === 0 && duration > 0)) {
-      return { delivered: false, mechanism: 'none', reason: 'empty-pattern' };
-    }
-    return requestVibration(pattern)
+    const feedback = prepareFeedback(cue, options);
+    if (!feedback) return { delivered: false, mechanism: 'none', reason: 'invalid-input' };
+    if (!feedback.hasPulse) return { delivered: false, mechanism: 'none', reason: 'empty-pattern' };
+    return requestVibration(feedback.pattern)
       ? { delivered: true, mechanism: 'browser-vibration' }
       : { delivered: false, mechanism: 'none', reason: 'vibration-rejected' };
   } catch {

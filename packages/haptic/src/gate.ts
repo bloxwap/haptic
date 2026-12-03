@@ -30,9 +30,11 @@ export function setHapticsEnabled(on: boolean): void {
       if (next === state.enabled) continue;
       state.enabled = next;
       if (!next) state.disabledRevision++;
-      for (const listener of [...state.listeners]) {
-        if (!state.listeners.has(listener)) continue;
-        try { listener(next); } catch { /* Subscribers cannot break the gate. */ }
+      if (state.listeners.size > 0) {
+        for (const listener of [...state.listeners]) {
+          if (!state.listeners.has(listener)) continue;
+          try { listener(next); } catch { /* Subscribers cannot break the gate. */ }
+        }
       }
     }
   } finally { state.notifying = false; }
