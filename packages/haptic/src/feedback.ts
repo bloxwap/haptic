@@ -67,14 +67,16 @@ export function createNativeHapticAdapter<Impact, Notification>(haptics: {
   notificationAsync: (type: Notification) => Promise<void>;
 }, capability: HapticCapability) {
   // A mapped type, not a switch: adding a SemanticHaptic member fails the type check until it is mapped here.
+  const { Light, Medium, Heavy } = haptics.ImpactFeedbackStyle;
+  const { Success, Warning, Error } = haptics.NotificationFeedbackType;
   const cues: { [Cue in SemanticHaptic]: () => Promise<void> } = {
     selection: () => haptics.selectionAsync(),
-    light: () => haptics.impactAsync(haptics.ImpactFeedbackStyle.Light),
-    medium: () => haptics.impactAsync(haptics.ImpactFeedbackStyle.Medium),
-    heavy: () => haptics.impactAsync(haptics.ImpactFeedbackStyle.Heavy),
-    success: () => haptics.notificationAsync(haptics.NotificationFeedbackType.Success),
-    warning: () => haptics.notificationAsync(haptics.NotificationFeedbackType.Warning),
-    error: () => haptics.notificationAsync(haptics.NotificationFeedbackType.Error),
+    light: () => haptics.impactAsync(Light),
+    medium: () => haptics.impactAsync(Medium),
+    heavy: () => haptics.impactAsync(Heavy),
+    success: () => haptics.notificationAsync(Success),
+    warning: () => haptics.notificationAsync(Warning),
+    error: () => haptics.notificationAsync(Error),
   };
   return createHapticAdapter({
     capability,

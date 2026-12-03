@@ -22,3 +22,8 @@ const serverSnapshot = () => false;
 export function useIOSNativeHaptics(): boolean {
   return useSyncExternalStore(noopSubscribe, isIOSWebKitWithoutVibration, serverSnapshot);
 }
+
+/** Internal variant that avoids reading navigator when iosPhysicalTap is not opted in. */
+export function useIOSNativeHapticsWhen(enabled: boolean): boolean {
+  return useSyncExternalStore(noopSubscribe, enabled ? isIOSWebKitWithoutVibration : serverSnapshot, serverSnapshot);
+}

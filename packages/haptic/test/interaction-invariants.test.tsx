@@ -61,3 +61,25 @@ it('enables and removes the physical overlay when the explicit opt-in changes', 
   view.rerender(<Haptic iosPhysicalTap><button>Target</button></Haptic>); expect(view.container.querySelector('input')).not.toBeNull();
   view.rerender(<Haptic><button>Target</button></Haptic>); expect(view.container.querySelector('input')).toBeNull();
 });
+it('supports links, button inputs, and rich button children while rejecting text inputs and nested controls', () => {
+  ios(); vi.spyOn(console, 'error').mockImplementation(() => {});
+  const view = render(<>
+    <Haptic iosPhysicalTap><a href="#ok">Link</a></Haptic>
+    <Haptic iosPhysicalTap><input type="button" value="Btn" /></Haptic>
+    <Haptic iosPhysicalTap><button><span>Nested text</span></button></Haptic>
+    <Haptic iosPhysicalTap><input type="text" /></Haptic>
+    <Haptic iosPhysicalTap><button><input type="checkbox" /></button></Haptic>
+  </>);
+  expect(view.container.querySelectorAll('input[switch]')).toHaveLength(3);
+});
+it('shares one MutationObserver across opted-in targets and skips non-opted-in siblings', async () => {
+  ios();
+  const observer = vi.spyOn(globalThis, 'MutationObserver');
+  const fieldset = document.createElement('fieldset'); document.body.append(fieldset);
+  const view = render(<><Haptic iosPhysicalTap><button>Opted</button></Haptic><Haptic><button>Plain</button></Haptic></>, { container: fieldset });
+  expect(observer).toHaveBeenCalledTimes(1);
+  expect(fieldset.querySelectorAll('input[switch]')).toHaveLength(1);
+  await act(async () => { fieldset.disabled = true; });
+  await waitFor(() => expect(fieldset.querySelector('input[switch]')).toBeNull());
+  view.unmount(); fieldset.remove();
+});

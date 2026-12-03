@@ -1,5 +1,6 @@
 'use client';
 
+import { useMemo } from 'react';
 import { useDocsSearch } from 'fumadocs-core/search/client';
 import { staticClient } from 'fumadocs-core/search/client/orama-static';
 import {
@@ -10,9 +11,8 @@ import {
 import { asset } from '@/lib/site';
 
 export default function StaticSearch(props: SharedProps) {
-  const { search, setSearch, query } = useDocsSearch({
-    client: staticClient({ from: asset('/search.json') }),
-  });
+  const client = useMemo(() => staticClient({ from: asset('/search.json') }), []);
+  const { search, setSearch, query } = useDocsSearch({ client });
   return <SearchDialog search={search} onSearchChange={setSearch} isLoading={query.isLoading} {...props}>
     <SearchDialogOverlay />
     <SearchDialogContent>
