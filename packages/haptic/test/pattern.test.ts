@@ -36,4 +36,5 @@ it('accepts both maximum event forms and the ten-second total boundary', () => {
   expect(vibrationPattern(Array(64).fill({ duration: 1, intensity: 1 }))).toEqual([64]);
   expect(vibrationPattern(Array(128).fill(1), { intensity: 1 })).not.toBeNull();
   expect(vibrationPattern([{ delay: 9000, duration: 1000, intensity: 1 }])).toEqual([0, 9000, 1000]);
+  expect(vibrationPattern('missing')).toBeNull();
 });

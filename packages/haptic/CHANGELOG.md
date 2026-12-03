@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.0 — 2026-12-03
+
+Performance optimization release driven by the `npm run bench` and `bench:api` suites. Benchmark numbers are simulated-browser and stubbed-native JS dispatch measurements, not physical-device results.
+
+- Share one ref-counted `MutationObserver` across opted-in iOS `<Haptic iosPhysicalTap>` targets, filter overlay self-mutations, and dispatch targeted host updates instead of per-instance ancestor chains.
+- Consolidate `<HapticTarget>` refs/effects, hoist static styles and attributes, lazily create overlay handlers, skip `navigator` regex probes when `iosPhysicalTap` is off, and replace CSS selector engine calls on common click/host checks with direct DOM walks.
+- Optimize `@bloxwap/haptic/native` per-cue lanes with fixed plain-object lane state, single-closure settlement, and a microtask-deferred shared hung-call watchdog timer (preserving 1,000 ms expiry without per-tap timer churn).
+- Cache compiled default preset feedback in `prepareFeedback`, track pulse presence during encoding, avoid async `Promise` allocations on pure-vibration `BrowserFeedback.trigger` calls, advance desktop preview frames with an $O(1)$ cursor, and cache the audio decay envelope per `AudioContext`.
+- Pre-resolve Expo enum values in `createNativeHapticAdapter`, skip empty listener snapshots in `setHapticsEnabled`, and memoize stable option/client references in the docs interactive demos.
+
+Physical-device and VoiceOver certification remains pending in issue #9; automated checks do not establish tactile output.
+
 ## 0.5.0 — 2026-11-17
 
 - **Behavior change:** preserve original events by default. The iOS switch overlay now requires `iosPhysicalTap`; unsupported hosts remain unobstructed. The opt-in's pointer interception, synthetic click and ancestor capture differences are documented.

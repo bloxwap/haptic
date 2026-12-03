@@ -2,13 +2,15 @@
 
 import { Haptic, useIOSNativeHaptics, type HapticInput } from '@bloxwap/haptic';
 import { Slider, Switch } from '@bloxwap/hig/react/selection';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 const presets = [
   ['selection', 'A tiny tick'], ['light', 'A gentle tap'], ['medium', 'A firm tap'], ['heavy', 'A strong tap'],
   ['soft', 'A softer response'], ['rigid', 'Short and crisp'], ['success', 'A confirmation'], ['warning', 'A heads-up'],
   ['error', 'Three sharp taps'], ['nudge', 'Strong, then soft'], ['buzz', 'A longer vibration'],
 ] as const;
+const customPattern: HapticInput = [{ duration: 30 }, { delay: 60, duration: 30 }];
+const gridStyle = { display: 'grid' } as const;
 
 /** The SDK's distinctive preset board. HIG supplies the settings controls; presets and Haptic targets stay SDK-owned. */
 export function HapticBoard() {
@@ -20,9 +22,11 @@ export function HapticBoard() {
   const [actions, setActions] = useState(0);
   const [last, setLast] = useState('none');
   const native = useIOSNativeHaptics();
+  const triggerOptions = useMemo(() => ({ intensity }), [intensity]);
+  const webHapticsOptions = useMemo(() => ({ debug }), [debug]);
   const record = (name: string) => { setActions(count => count + 1); setLast(name); };
   const target = (name: string, input: HapticInput, description: string) => (
-    <Haptic iosPhysicalTap key={name} enabled={enabled} feedback={input} triggerOptions={{ intensity }} webHapticsOptions={{ debug }} style={{ display: 'grid' }}>
+    <Haptic iosPhysicalTap key={name} enabled={enabled} feedback={input} triggerOptions={triggerOptions} webHapticsOptions={webHapticsOptions} style={gridStyle}>
       <button type="button" disabled={!ready} className="preset" data-active={last === name} onClick={() => record(name)}><strong>{name}</strong><small>{description}</small></button>
     </Haptic>
   );
@@ -37,7 +41,7 @@ export function HapticBoard() {
       <p className="support-note">Presets keep their own strengths. The intensity slider changes the custom pattern.</p>
       <div className="preset-grid">
         {presets.map(([name, description]) => target(name, name, description))}
-        {target('custom', [{ duration: 30 }, { delay: 60, duration: 30 }], 'Your own two-tap pattern')}
+        {target('custom', customPattern, 'Your own two-tap pattern')}
       </div>
       <div className="status" role="status">Actions: {actions} · Last: {last}</div>
       <p className="support-note">{native ? 'On iOS, every preset uses the same native system tick. Tap on a supported physical iPhone with system haptics enabled.' : 'Patterns need a vibration-capable device. Desktop audio preview lets you try the feedback without vibration hardware.'} Actions still work when feedback is off.</p>
