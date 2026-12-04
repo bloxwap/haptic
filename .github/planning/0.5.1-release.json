@@ -1,0 +1,9 @@
+{
+  "versions": [
+    "0.5.1"
+  ],
+  "implementationCommit": "d3d51ca339b1d8c58794bc2128e7df4858d8256f",
+  "decidedAt": "2026-12-04T17:13:12Z",
+  "deviceCertification": "pending",
+  "reason": "This scoped decision covers the 0.5.1 patch, which versions the 0.5.0 implementation after the bun.lock standardization in #79 and the org security workflow bump to v1.1.1 in #81. There are no runtime or public API changes. Automated validation remains jsdom and CI only. No physical-device observations were recorded. Physical-device and VoiceOver certification remains pending in #9 and is disclosed; this decision does not certify hardware or apply to later versions."
+}
