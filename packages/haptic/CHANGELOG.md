@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1 — 2026-12-04
+
+- Patch release from the 0.5.0 implementation, cut after the org security workflow bump to v1.1.1 and the bun.lock standardization. No runtime or public API changes.
+
+Physical-device and VoiceOver certification remains pending in issue #9; automated checks do not establish tactile output.
+
 ## 0.5.0 — 2026-11-17
 
 - **Behavior change:** preserve original events by default. The iOS switch overlay now requires `iosPhysicalTap`; unsupported hosts remain unobstructed. The opt-in's pointer interception, synthetic click and ancestor capture differences are documented.
