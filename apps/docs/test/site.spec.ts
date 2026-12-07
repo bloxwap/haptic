@@ -1,7 +1,19 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 
 declare global {
   interface Window { imperativeRequests: unknown[] }
+}
+
+async function expectMinimumTargets(locator: Locator, minimum: number) {
+  const undersized = await locator.evaluateAll((elements, min) => elements.flatMap(element => {
+    const rect = element.getBoundingClientRect();
+    const style = getComputedStyle(element);
+    if (style.display === 'none' || style.visibility === 'hidden' || rect.width === 0 || rect.height === 0) return [];
+    if (rect.width >= min && rect.height >= min) return [];
+    const name = element.getAttribute('aria-label') || element.textContent?.trim().replace(/\s+/g, ' ').slice(0, 50) || element.tagName;
+    return [`${name}: ${Math.round(rect.width)}×${Math.round(rect.height)}`];
+  }), minimum);
+  expect(undersized).toEqual([]);
 }
 
 test('the intensity control changes the custom pattern while presets retain their strengths', async ({ page, baseURL }) => {
@@ -153,13 +165,13 @@ test('HIG palette and reduced motion retain the haptic action', async ({ page, b
 test('HIG install tabs: keyboard navigation, copy action and status', async ({ page, baseURL, browserName, context }) => {
   await page.goto(baseURL!);
   const tabs = page.getByRole('tablist', { name: 'Package manager' });
-  const npm = tabs.getByRole('tab', { name: 'npm', exact: true });
-  await expect(npm).toBeEnabled();
-  await expect(npm).toHaveAttribute('aria-selected', 'true');
-  await npm.focus();
+  const bun = tabs.getByRole('tab', { name: 'bun', exact: true });
+  await expect(bun).toBeEnabled();
+  await expect(bun).toHaveAttribute('aria-selected', 'true');
+  await bun.focus();
   await page.keyboard.press('ArrowRight');
-  await expect(tabs.getByRole('tab', { name: 'pnpm' })).toBeFocused();
-  await expect(page.getByRole('tabpanel')).toContainText('pnpm add @bloxwap/haptic');
+  await expect(tabs.getByRole('tab', { name: 'npm', exact: true })).toBeFocused();
+  await expect(page.getByRole('tabpanel')).toContainText('npm install @bloxwap/haptic');
   await page.keyboard.press('End');
   await expect(tabs.getByRole('tab', { name: 'yarn' })).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Home');
@@ -226,4 +238,76 @@ test('docs callouts and code controls use HIG presentation', async ({ page, base
   expect(face.family).toMatch(/bloxwap/i);
   expect(face.loaded).toBe(true);
   await expect(page.locator('.code-window pre')).toHaveAttribute('tabindex', '0');
+});
+
+test('shared shell, install, footer, and search controls meet minimum targets', async ({ page, baseURL }) => {
+  await page.goto(baseURL!);
+  const minimum = await page.evaluate(() => matchMedia('(pointer: coarse)').matches ? 48 : 44);
+  await expectMinimumTargets(page.locator('#nd-nav a, #nd-nav button'), minimum);
+  await expectMinimumTargets(page.locator('.package-install [role="tab"], .install-command .hig-button'), minimum);
+  await expectMinimumTargets(page.locator('.footer-lockup, .footer-col a, .footer-base a'), minimum);
+  await page.getByRole('button', { name: /search/i }).first().click();
+  await expectMinimumTargets(page.locator('.search-header input, .search-header button'), minimum);
+  await page.getByRole('combobox').fill('intensity');
+  await expect(page.getByRole('option').first()).toBeVisible();
+  await expectMinimumTargets(page.getByRole('option'), minimum);
+});
+
+test('docs navigation and code controls use shared cards, targets, and visible focus', async ({ page, baseURL, isMobile }) => {
+  await page.goto(new URL('docs/', baseURL!).href);
+  const minimum = await page.evaluate(() => matchMedia('(pointer: coarse)').matches ? 48 : 44);
+  const figure = page.locator('figure.shiki').first();
+  await expect(figure).toHaveCSS('border-top-width', '0px');
+  await expect(figure).toHaveCSS('border-top-left-radius', '14px');
+  const colors = await figure.evaluate(element => {
+    const probe = document.createElement('div');
+    probe.style.color = 'var(--hig-surface)';
+    element.appendChild(probe);
+    const expected = getComputedStyle(probe).color;
+    probe.remove();
+    return { actual: getComputedStyle(element).backgroundColor, expected };
+  });
+  expect(colors.actual).toBe(colors.expected);
+  await expectMinimumTargets(page.locator('#nd-page button'), minimum);
+  await expectMinimumTargets(page.locator('#nd-subnav a, #nd-subnav button'), minimum);
+  const anchor = page.locator('.group\\/heading > button').first();
+  await anchor.focus();
+  await expect(anchor).toHaveCSS('opacity', '1');
+  await expect(anchor).toHaveCSS('outline-style', 'solid');
+  await expect(anchor).toHaveCSS('outline-width', '2px');
+  if (isMobile) {
+    await page.getByRole('button', { name: 'Open Sidebar', exact: true }).first().click();
+    await expect(page.getByRole('link', { name: 'API', exact: true }).first()).toBeVisible();
+  } else {
+    await expectMinimumTargets(page.locator('#nd-toc a'), minimum);
+  }
+  await expectMinimumTargets(page.locator('#nd-sidebar a, #nd-sidebar button'), minimum);
+});
+
+test('install tabs and preset grid remain readable at 320px and 200% text', async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto(baseURL!);
+  await page.evaluate(() => document.fonts.ready);
+  const tabs = page.getByRole('tablist', { name: 'Package manager' });
+  const expectTabsContained = async () => {
+    const outside = await tabs.evaluate(list => {
+      const container = list.getBoundingClientRect();
+      return [...list.querySelectorAll('[role="tab"]')].flatMap(tab => {
+        const rect = tab.getBoundingClientRect();
+        return rect.left >= container.left && rect.right <= container.right ? [] : [tab.textContent ?? 'tab'];
+      });
+    });
+    expect(outside).toEqual([]);
+  };
+  const columnCount = () => page.locator('.preset-grid').evaluate(grid => getComputedStyle(grid).gridTemplateColumns.split(' ').length);
+  await expectTabsContained();
+  expect(await columnCount()).toBe(2);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+  await expect.poll(columnCount).toBe(1);
+  await expectTabsContained();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  const overflowingPresets = await page.locator('.preset').evaluateAll(presets => presets.flatMap(preset => preset.scrollWidth > preset.clientWidth ? [preset.textContent ?? 'preset'] : []));
+  expect(overflowingPresets).toEqual([]);
 });

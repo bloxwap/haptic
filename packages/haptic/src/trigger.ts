@@ -42,14 +42,31 @@ export interface PreparedFeedback { events: FeedbackPulse[]; pattern: number[]; 
 
 const presetCache: Partial<Record<string, PreparedFeedback>> = {};
 
+function pushSegment(pattern: number[], duration: number, on: boolean): boolean {
+  if (duration <= 0) return true;
+  const last = pattern.length - 1;
+  if (last >= 0 && (last % 2 === 0) === on) pattern[last] += duration;
+  else {
+    if (last < 0 && !on) pattern.push(0);
+    pattern.push(duration);
+  }
+  return pattern.length <= MAX_ENTRIES;
+}
+
+function invalidNumber(value: unknown, min = 0): boolean {
+  return typeof value !== 'number' || !Number.isFinite(value) || value < min;
+}
+
 /** Validate, bound and encode both imperative and component feedback identically. */
 export function prepareFeedback(input: HapticInput, options?: TriggerOptions): PreparedFeedback | null {
+  const intensity = options?.intensity ?? 0.5;
+  if (invalidNumber(intensity, -Infinity)) return null;
   let values: readonly Vibration[];
-  const cacheable = typeof input === 'string' && options?.intensity === undefined;
+  const preset = typeof input === 'string';
   if (typeof input === 'number') values = [{ duration: input }];
-  else if (typeof input === 'string') {
+  else if (preset) {
     if (!Object.prototype.hasOwnProperty.call(defaultPatterns, input)) return null;
-    if (cacheable && presetCache[input]) return presetCache[input]!;
+    if (presetCache[input]) return presetCache[input]!;
     values = defaultPatterns[input as keyof typeof defaultPatterns].pattern;
   } else {
     const raw = Array.isArray(input) ? input : input?.pattern;
@@ -58,55 +75,40 @@ export function prepareFeedback(input: HapticInput, options?: TriggerOptions): P
       const converted: Vibration[] = [];
       for (let index = 0; index < raw.length; index++) {
         const value = raw[index];
-        if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return null;
-        if (index % 2 === 0) converted.push({ duration: value, delay: index === 0 ? 0 : (raw[index - 1] as number) });
+        if (invalidNumber(value)) return null;
+        if (index % 2 === 0) converted.push({ duration: value as number, delay: index === 0 ? 0 : (raw[index - 1] as number) });
       }
       values = converted;
     } else values = raw as Vibration[];
   }
   if (values.length > MAX_EVENTS) return null;
-  const intensity = options?.intensity ?? 0.5;
-  if (!Number.isFinite(intensity)) return null;
   const events: FeedbackPulse[] = [];
   const pattern: number[] = [];
   let total = 0;
-  let hasPulse = false;
-  // Append a segment by phase, merging adjacent segments of the same phase.
-  const append = (duration: number, on: boolean) => {
-    if (duration <= 0) return;
-    if (on) hasPulse = true;
-    const last = pattern.length - 1;
-    if (last >= 0 && (last % 2 === 0) === on) pattern[last] += duration;
-    else {
-      if (last < 0 && !on) pattern.push(0);
-      pattern.push(duration);
-    }
-  };
   for (const event of values) {
-    if (!event || !Number.isFinite(event.duration) || event.duration < 0 ||
-      (event.delay !== undefined && (!Number.isFinite(event.delay) || event.delay < 0)) ||
-      (event.intensity !== undefined && !Number.isFinite(event.intensity))) return null;
+    if (!event || invalidNumber(event.duration) ||
+      (event.delay !== undefined && invalidNumber(event.delay)) ||
+      (event.intensity !== undefined && invalidNumber(event.intensity, -Infinity))) return null;
     const duration = Math.min(Math.floor(event.duration), 1000);
     const delay = Math.floor(event.delay ?? 0);
     const strength = Math.max(0, Math.min(1, event.intensity ?? intensity));
     total += delay + duration;
     if (total > MAX_TOTAL_MS) return null;
     events.push({ duration, delay, intensity: strength });
-    append(delay, false);
-    if (strength <= 0 || strength >= 1) append(duration, strength >= 1);
-    else {
+    pushSegment(pattern, delay, false);
+    if (strength <= 0 || strength >= 1) {
+      if (!pushSegment(pattern, duration, strength >= 1)) return null;
+    } else {
       for (let remaining = duration; remaining > 0; remaining -= 20) {
         const cycle = Math.min(20, remaining);
         const on = Math.max(1, Math.round(cycle * strength));
-        append(on, true);
-        append(cycle - on, false);
-        if (pattern.length > MAX_ENTRIES) return null;
+        if (!pushSegment(pattern, on, true)) return null;
+        pushSegment(pattern, cycle - on, false);
       }
     }
-    if (pattern.length > MAX_ENTRIES) return null;
   }
-  const prepared: PreparedFeedback = { events, pattern, hasPulse };
-  if (cacheable) presetCache[input] = prepared;
+  const prepared: PreparedFeedback = { events, pattern, hasPulse: pattern.length > 2 || pattern[0] > 0 };
+  if (preset) presetCache[input] = prepared;
   return prepared;
 }
 
@@ -114,18 +116,20 @@ export function vibrationPattern(input: HapticInput, options?: TriggerOptions): 
   return prepareFeedback(input, options)?.pattern ?? null;
 }
 
+const fail = (reason: string): HapticTriggerResult => ({ delivered: false, mechanism: 'none', reason });
+
 /** Request feedback synchronously before returning a promise. Feedback failures never throw. */
 export async function triggerHaptic(cue: HapticInput = 'selection', options?: TriggerOptions): Promise<HapticTriggerResult> {
   try {
     const reason = unavailableReason();
-    if (reason !== undefined) return { delivered: false, mechanism: 'none', reason };
+    if (reason !== undefined) return fail(reason);
     const feedback = prepareFeedback(cue, options);
-    if (!feedback) return { delivered: false, mechanism: 'none', reason: 'invalid-input' };
-    if (!feedback.hasPulse) return { delivered: false, mechanism: 'none', reason: 'empty-pattern' };
+    if (!feedback) return fail('invalid-input');
+    if (!feedback.hasPulse) return fail('empty-pattern');
     return requestVibration(feedback.pattern)
       ? { delivered: true, mechanism: 'browser-vibration' }
-      : { delivered: false, mechanism: 'none', reason: 'vibration-rejected' };
+      : fail('vibration-rejected');
   } catch {
-    return { delivered: false, mechanism: 'none', reason: 'vibration-error' };
+    return fail('vibration-error');
   }
 }

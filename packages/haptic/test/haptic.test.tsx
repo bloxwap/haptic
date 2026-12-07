@@ -21,10 +21,12 @@ function ios(vibrate?: () => boolean) {
 }
 function auxiliary(container: HTMLElement) { return container.querySelector<HTMLLabelElement>('label')!; }
 
+const vibrate = vi.fn((_pattern: number | number[]) => true);
 beforeEach(() => {
   engine.construct.mockReset(); engine.trigger.mockReset(); engine.cancel.mockReset(); engine.destroy.mockReset();
   engine.trigger.mockResolvedValue(undefined);
-  Object.defineProperty(navigator, 'vibrate', { configurable: true, value: vi.fn(() => true) });
+  vibrate.mockReset(); vibrate.mockReturnValue(true);
+  Object.defineProperty(navigator, 'vibrate', { configurable: true, value: vibrate });
 });
 
 describe('unsupported desktop', () => {
@@ -56,18 +58,20 @@ describe('unsupported desktop', () => {
     expect(engine.trigger).toHaveBeenCalledExactlyOnceWith('selection', undefined);
   });
 
-  it('checks vibration support on each tap', () => {
+  it('checks vibration support on each tap without constructing BrowserFeedback', () => {
     const action = vi.fn();
     const view = render(<Haptic><button onClick={action}>Tap</button></Haptic>);
     const host = view.getByRole('button');
     fireEvent.click(host);
-    Object.defineProperty(navigator, 'vibrate', { configurable: true, value: () => true });
+    const dynamicVibrate = vi.fn(() => true);
+    Object.defineProperty(navigator, 'vibrate', { configurable: true, value: dynamicVibrate });
     fireEvent.click(host);
     Object.defineProperty(navigator, 'vibrate', { configurable: true, value: undefined });
     fireEvent.click(host);
     expect(action).toHaveBeenCalledTimes(3);
-    expect(engine.construct).toHaveBeenCalledTimes(1);
-    expect(engine.trigger).toHaveBeenCalledTimes(1);
+    expect(dynamicVibrate).toHaveBeenCalledTimes(1);
+    expect(engine.construct).not.toHaveBeenCalled();
+    expect(engine.trigger).not.toHaveBeenCalled();
   });
 });
 
@@ -96,7 +100,8 @@ describe('vibration target', () => {
     const view = render(<Example />);
     fireEvent.click(view.getByRole('button', { name: 'Start transition' }));
     fireEvent.click(view.getByRole('button', { name: 'Committed target' }));
-    expect(engine.trigger).toHaveBeenCalledExactlyOnceWith('selection', undefined);
+    expect(vibrate).toHaveBeenCalledExactlyOnceWith([2, 6]);
+    expect(engine.construct).not.toHaveBeenCalled();
   });
 
   it.each([null, 'text', []])('rejects invalid children with the characterized error: %j', children => {
@@ -115,14 +120,29 @@ describe('vibration target', () => {
     expect(host.parentElement!.style.display).toBe('grid');
     fireEvent.click(host);
     expect(action).toHaveBeenCalledTimes(1); expect(parent).toHaveBeenCalledTimes(1);
-    expect(engine.trigger).toHaveBeenCalledExactlyOnceWith('selection', undefined);
-    expect(engine.construct).toHaveBeenCalledExactlyOnceWith(undefined);
+    expect(vibrate).toHaveBeenCalledExactlyOnceWith([2, 6]);
+    expect(engine.construct).not.toHaveBeenCalled();
+    // Re-rendering with the same style object reuses the memoized wrapper style.
+    const sameStyle = { display: 'grid', width: '100%' };
+    view.rerender(<div onClick={parent}><Haptic className="grid" style={sameStyle}><button ref={ref} aria-label="Save" onClick={action}>Save</button></Haptic></div>);
+    view.rerender(<div onClick={parent}><Haptic className="grid" style={sameStyle}><button ref={ref} aria-label="Save" onClick={action}>Save</button></Haptic></div>);
+    expect(host.parentElement!.style.display).toBe('grid');
   });
 
-  it.each(['success', 'warning', 'error', 'light', 'medium', 'heavy', 'soft', 'rigid', 'selection', 'nudge', 'buzz'])('forwards the %s preset', feedback => {
+  it.each(['success', 'warning', 'error', 'light', 'medium', 'heavy', 'soft', 'rigid', 'selection', 'nudge', 'buzz'] as const)('vibrates the %s preset directly without BrowserFeedback', feedback => {
     const { getByRole } = render(<Haptic feedback={feedback}><button>Preset</button></Haptic>);
     fireEvent.click(getByRole('button'));
-    expect(engine.trigger).toHaveBeenCalledExactlyOnceWith(feedback, undefined);
+    expect(vibrate).toHaveBeenCalledOnce();
+    expect(engine.construct).not.toHaveBeenCalled();
+  });
+
+  it('skips vibration for empty or invalid patterns on the direct vibration path', () => {
+    const view = render(<Haptic feedback={[]}><button>Empty</button></Haptic>);
+    fireEvent.click(view.getByRole('button'));
+    view.rerender(<Haptic feedback="missing"><button>Invalid</button></Haptic>);
+    fireEvent.click(view.getByRole('button'));
+    expect(vibrate).not.toHaveBeenCalled();
+    expect(engine.construct).not.toHaveBeenCalled();
   });
 
   it.each<HapticInput>([20, [10, 5, 10], [{ duration: 10, delay: 2, intensity: 0.7 }], { pattern: [{ duration: 10 }] }])('forwards input %j and options', feedback => {
@@ -160,7 +180,7 @@ describe('vibration target', () => {
 
   it.each(['prevent', 'stop'])('retains feedback with child %s while preserving events', mode => {
     const sequence: string[] = [], parent = vi.fn();
-    engine.trigger.mockImplementation(() => { sequence.push('feedback'); return Promise.resolve(); });
+    vibrate.mockImplementation(() => { sequence.push('feedback'); return true; });
     const { getByRole } = render(<div onClick={parent}><Haptic><button onClick={event => { sequence.push('action'); if (mode === 'prevent') event.preventDefault(); else event.stopPropagation(); }}>Action</button></Haptic></div>);
     const accepted = fireEvent.click(getByRole('button'));
     expect(sequence).toEqual(['feedback', 'action']);
@@ -173,7 +193,7 @@ describe('vibration target', () => {
     const { getByRole } = render(<form onSubmit={submit}><Haptic><button type="submit">Submit</button></Haptic></form>);
     getByRole('button').focus();
     await userEvent.keyboard('{Enter}');
-    expect(submit).toHaveBeenCalledTimes(1); expect(engine.trigger).toHaveBeenCalledTimes(1);
+    expect(submit).toHaveBeenCalledTimes(1); expect(vibrate).toHaveBeenCalledTimes(1);
   });
 
   it('retains a custom forwarded ref and nested-content clicks', () => {
@@ -182,11 +202,11 @@ describe('vibration target', () => {
     const { getByText, getByRole } = render(<Haptic><Custom ref={ref} onClick={action}><span>Nested</span></Custom></Haptic>);
     fireEvent.click(getByText('Nested'));
     expect(ref.current).toBe(getByRole('button')); expect(action).toHaveBeenCalledTimes(1);
-    expect(engine.trigger).toHaveBeenCalledTimes(1);
+    expect(vibrate).toHaveBeenCalledTimes(1);
   });
 
   it('updates feedback without recreating the engine on ordinary rerenders', () => {
-    function Counter() { const [count, update] = useState(0); return <Haptic feedback={count ? 'success' : 'selection'}><button onClick={() => update(count + 1)}>{count}</button></Haptic>; }
+    function Counter() { const [count, update] = useState(0); return <Haptic webHapticsOptions={{ debug: true }} feedback={count ? 'success' : 'selection'}><button onClick={() => update(count + 1)}>{count}</button></Haptic>; }
     const { getByRole, unmount } = render(<StrictMode><Counter /></StrictMode>);
     fireEvent.click(getByRole('button')); fireEvent.click(getByRole('button'));
     expect(engine.construct).toHaveBeenCalledTimes(1);
@@ -195,7 +215,7 @@ describe('vibration target', () => {
   });
 
   it('releases the previous engine when its construction options change', () => {
-    const view = render(<Haptic webHapticsOptions={{ debug: false }}><button>Options</button></Haptic>);
+    const view = render(<Haptic webHapticsOptions={{ debug: true }}><button>Options</button></Haptic>);
     fireEvent.click(view.getByRole('button'));
     view.rerender(<Haptic webHapticsOptions={{ debug: true, showSwitch: true }}><button>Options</button></Haptic>);
     expect(engine.destroy).toHaveBeenCalledTimes(1);
@@ -205,16 +225,19 @@ describe('vibration target', () => {
 
   it('keeps actions available when feedback rejects or throws', async () => {
     const action = vi.fn();
-    const view = render(<Haptic><button onClick={action}>Safe</button></Haptic>);
+    const view = render(<Haptic webHapticsOptions={{ debug: true }}><button onClick={action}>Safe</button></Haptic>);
     engine.trigger.mockRejectedValueOnce(new Error('Unavailable'));
     await act(async () => fireEvent.click(view.getByRole('button')));
     engine.trigger.mockImplementationOnce(() => { throw new Error('Unavailable'); });
     fireEvent.click(view.getByRole('button'));
-    expect(action).toHaveBeenCalledTimes(2);
+    view.rerender(<Haptic><button onClick={action}>Safe</button></Haptic>);
+    vibrate.mockImplementationOnce(() => { throw new Error('Unavailable'); });
+    fireEvent.click(view.getByRole('button'));
+    expect(action).toHaveBeenCalledTimes(3);
   });
 
   it('destroys its engine on unmount', () => {
-    const view = render(<Haptic><button>Cleanup</button></Haptic>);
+    const view = render(<Haptic webHapticsOptions={{ debug: true }}><button>Cleanup</button></Haptic>);
     fireEvent.click(view.getByRole('button'));
     view.unmount();
     expect(engine.cancel).not.toHaveBeenCalled();
@@ -224,12 +247,13 @@ describe('vibration target', () => {
   it('handles constructor failure and targets with no DOM host', () => {
     engine.construct.mockImplementationOnce(() => { throw new Error('Unavailable'); });
     const action = vi.fn();
-    const view = render(<Haptic><button onClick={action}>Safe</button></Haptic>);
+    const view = render(<Haptic webHapticsOptions={{ debug: true }}><button onClick={action}>Safe</button></Haptic>);
     fireEvent.click(view.getByRole('button')); expect(action).toHaveBeenCalledTimes(1);
     function Empty() { return null; }
     view.rerender(<Haptic><Empty /></Haptic>);
     fireEvent.click(view.container.firstElementChild!);
     expect(engine.trigger).not.toHaveBeenCalled();
+    expect(vibrate).not.toHaveBeenCalled();
   });
 });
 
@@ -390,7 +414,7 @@ describe('native iOS target', () => {
     };
     pointer('pointermove', 20); // No active gesture yet.
     fireEvent.pointerCancel(label);
-    pointer('pointerdown', 0); pointer('pointermove', 20); fireEvent.click(label);
+    pointer('pointerdown', 0); pointer('pointermove', 20); pointer('pointermove', 0); fireEvent.click(label);
     expect(action).not.toHaveBeenCalled();
     pointer('pointerdown', 0); pointer('pointermove', 2); fireEvent.click(label);
     expect(action).toHaveBeenCalledTimes(1);
@@ -413,10 +437,12 @@ describe('native iOS target', () => {
   });
 
   it('prefers an available vibration API over native controls', () => {
-    ios(() => true);
+    const vibrateSpy = vi.fn(() => true);
+    ios(vibrateSpy);
     const view = render(<Haptic iosPhysicalTap><button>Vibrate</button></Haptic>);
     expect(view.container.querySelector('input')).toBeNull();
-    fireEvent.click(view.getByRole('button')); expect(engine.trigger).toHaveBeenCalledTimes(1);
+    fireEvent.click(view.getByRole('button')); expect(vibrateSpy).toHaveBeenCalledTimes(1);
+    expect(engine.construct).not.toHaveBeenCalled();
   });
 });
 
@@ -426,12 +452,12 @@ it('uses host preferences and application policy without changing the action', (
   fireEvent.click(view.getByRole('button'));
   view.rerender(<Haptic iosPhysicalTap preferences={{ haptics: true }} policyEnabled={false}><button onClick={action}>Save</button></Haptic>);
   fireEvent.click(view.getByRole('button'));
-  expect(action).toHaveBeenCalledTimes(2); expect(engine.construct).not.toHaveBeenCalled();
+  expect(action).toHaveBeenCalledTimes(2); expect(vibrate).not.toHaveBeenCalled(); expect(engine.construct).not.toHaveBeenCalled();
   view.rerender(<Haptic iosPhysicalTap preferences={{ haptics: true }}><button onClick={action}>Save</button></Haptic>);
   fireEvent.click(view.getByRole('button'));
-  expect(engine.trigger).toHaveBeenCalledOnce();
+  expect(vibrate).toHaveBeenCalledOnce();
   view.rerender(<Haptic iosPhysicalTap preferences={{ haptics: false }}><button onClick={action}>Save</button></Haptic>);
-  expect(engine.destroy).toHaveBeenCalledOnce();
+  expect(vibrate).toHaveBeenLastCalledWith(0);
 });
 
 describe('host structure invariants', () => {
@@ -521,10 +547,11 @@ describe('host structure invariants', () => {
     const view = render(<Haptic iosPhysicalTap feedback="heavy"><div><button>Outer only</button><Haptic iosPhysicalTap feedback="success"><button onClick={action}>Inner</button></Haptic></div></Haptic>);
     fireEvent.click(view.getByRole('button', { name: 'Inner' }));
     expect(action).toHaveBeenCalledOnce();
-    expect(engine.trigger).toHaveBeenCalledExactlyOnceWith('success', undefined);
+    expect(vibrate).toHaveBeenCalledExactlyOnceWith([10, 10, 5, 65, 40]);
     fireEvent.click(view.getByRole('button', { name: 'Outer only' }));
-    expect(engine.trigger).toHaveBeenLastCalledWith('heavy', undefined);
-    expect(engine.trigger).toHaveBeenCalledTimes(2);
+    expect(vibrate).toHaveBeenLastCalledWith([35]);
+    expect(vibrate).toHaveBeenCalledTimes(2);
+    expect(engine.construct).not.toHaveBeenCalled();
   });
 
   it('stays silent in production builds', () => {

@@ -233,3 +233,88 @@ it.each(['throw', 'reject'] as const)('contains preview failure and %s from audi
   await Promise.resolve();
   expect(engineLabel()).toBeNull();
 });
+
+it('absorbs AudioContext.resume() rejection without scheduling preview frames', async () => {
+  const { BrowserFeedback } = await import('../src/preview');
+  setVibrate(undefined);
+  const frames = trackFrames();
+  vi.stubGlobal('AudioContext', class extends FakeAudioContext {
+    state = 'suspended';
+    resume() { return Promise.reject(new Error('Autoplay blocked')); }
+  });
+  const engine = new BrowserFeedback({ debug: true });
+  await expect(engine.trigger('selection')).resolves.toBeUndefined();
+  expect(frames.size).toBe(0);
+  engine.destroy();
+  expect(engineLabel()).toBeNull();
+});
+
+it('shares one ref-counted preview label, AudioContext, noise buffer, and GainNode across targets and interrupts concurrent previews', async () => {
+  const { Haptic } = await loadEngine(undefined);
+  const frames = trackFrames();
+  const contexts: FakeAudioContext[] = [];
+  const buffers = vi.fn();
+  const gains: Array<{ gain: { value: number }; connect: () => void }> = [];
+  vi.stubGlobal('AudioContext', class extends FakeAudioContext {
+    constructor() {
+      super();
+      contexts.push(this);
+    }
+    createBuffer(channels: number, length: number) {
+      buffers(channels, length);
+      return super.createBuffer(channels, length);
+    }
+    createGain() {
+      const node = super.createGain();
+      gains.push(node);
+      return node;
+    }
+  });
+
+  const a = render(<Haptic webHapticsOptions={{ debug: true }} feedback={[{ duration: 1000, intensity: 0.4 }]}><button>A</button></Haptic>);
+  const b = render(<Haptic webHapticsOptions={{ showSwitch: true }} feedback={[{ duration: 1000, intensity: 0.8 }]}><button>B</button></Haptic>);
+  const c = render(<Haptic webHapticsOptions={{ debug: true }} feedback={[{ duration: 1000, intensity: 0.9 }]}><button>C</button></Haptic>);
+
+  // Tapping A (debug only) creates 1 hidden label, 1 AudioContext, 1 buffer, 1 GainNode.
+  await act(async () => { fireEvent.click(a.getByRole('button', { name: 'A' })); });
+  expect(document.body.querySelectorAll('label[data-haptic-preview]')).toHaveLength(1);
+  expect((engineLabel() as HTMLLabelElement).hidden).toBe(true);
+  expect(contexts).toHaveLength(1);
+  expect(buffers).toHaveBeenCalledTimes(1);
+  expect(gains).toHaveLength(1);
+  expect(gains[0].gain.value).toBe(0.4);
+  expect(frames.size).toBe(1);
+
+  // Tapping B (showSwitch only) reuses the same label (now visible), stops A's frame, and does not touch audio.
+  await act(async () => { fireEvent.click(b.getByRole('button', { name: 'B' })); });
+  expect(document.body.querySelectorAll('label[data-haptic-preview]')).toHaveLength(1);
+  expect((engineLabel() as HTMLLabelElement).hidden).toBe(false);
+  expect(contexts).toHaveLength(1);
+  expect(frames.size).toBe(1);
+
+  // Tapping C (debug only) reuses the shared AudioContext, buffer, and GainNode while scaling gain.
+  await act(async () => { fireEvent.click(c.getByRole('button', { name: 'C' })); });
+  expect(document.body.querySelectorAll('label[data-haptic-preview]')).toHaveLength(1);
+  expect(contexts).toHaveLength(1);
+  expect(buffers).toHaveBeenCalledTimes(1);
+  expect(gains).toHaveLength(1);
+  expect(gains[0].gain.value).toBe(0.9);
+  expect(frames.size).toBe(1);
+
+  // Unmounting B hides the shared label again while keeping it and the AudioContext alive for A and C.
+  b.unmount();
+  expect(engineLabel()).not.toBeNull();
+  expect((engineLabel() as HTMLLabelElement).hidden).toBe(true);
+  expect(contexts[0].state).toBe('running');
+
+  // Unmounting A still keeps AudioContext alive for C.
+  a.unmount();
+  expect(engineLabel()).not.toBeNull();
+  expect(contexts[0].state).toBe('running');
+
+  // Unmounting the final holder removes the label, stops rAF, and closes the AudioContext.
+  c.unmount();
+  expect(engineLabel()).toBeNull();
+  expect(frames.size).toBe(0);
+  expect(contexts[0].state).toBe('closed');
+});
