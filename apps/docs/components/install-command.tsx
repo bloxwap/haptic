@@ -20,7 +20,7 @@ function CopyIcon() {
 export function InstallCommand() {
   const [ready, setReady] = useState(false);
   useEffect(() => { setReady(true); }, []);
-  const [selected, setSelected] = useState('npm');
+  const [selected, setSelected] = useState('bun');
   const [copyResult, setCopyResult] = useState<{ command: string; success: boolean } | null>(null);
   const command = managers.find(manager => manager.name === selected)!.command;
   const result = copyResult?.command === command ? copyResult : null;

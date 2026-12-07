@@ -29,6 +29,7 @@
 :root {
   --docs-radius-surface: var(--hig-radius-xl);
   --docs-radius-nested: var(--hig-radius-lg);
+  --docs-target: var(--hig-button);
   --docs-text-2xs: .6875rem;
   --docs-transition: 120ms ease-out;
 }

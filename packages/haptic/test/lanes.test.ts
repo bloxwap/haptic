@@ -66,3 +66,55 @@ it('drops queued requests across off/on even if the original promise later settl
   lanes.fire('selection'); lanes.fire('selection'); setHapticsEnabled(false); setHapticsEnabled(true);
   pending.resolve(); await flush(); expect(call).toHaveBeenCalledOnce();
 });
+
+it('expires staggered hung lanes independently and re-arms the watchdog for the next deadline', async () => {
+  const sel1 = deferred(), sel2 = deferred(), hvy1 = deferred(), hvy2 = deferred();
+  const calls: string[] = [];
+  const custom: NativeHapticBackend = {
+    selection: vi.fn().mockImplementationOnce(() => { calls.push('sel1'); return sel1.promise; }).mockImplementation(() => { calls.push('sel2'); return sel2.promise; }),
+    impact: vi.fn().mockImplementationOnce(() => { calls.push('hvy1'); return hvy1.promise; }).mockImplementation(() => { calls.push('hvy2'); return hvy2.promise; }),
+    notification: vi.fn(() => Promise.resolve()),
+  };
+  const lanes = createHapticLanes(() => custom);
+  lanes.fire('selection');
+  lanes.fire('selection'); // trailing on selection
+  await flush(); // arm timer at t=1000
+  await vi.advanceTimersByTimeAsync(400);
+  lanes.fire('heavy');
+  lanes.fire('heavy'); // trailing on heavy
+  await flush(); // heavy deadline is t=1400; timer stays at t=1000
+  await vi.advanceTimersByTimeAsync(600); // t=1000: selection expires, watchdog re-arms for t=1400
+  expect(calls).toEqual(['sel1', 'hvy1']);
+  // selection is free again, while heavy is still busy until t=1400.
+  lanes.fire('selection');
+  lanes.fire('heavy');
+  expect(calls).toEqual(['sel1', 'hvy1', 'sel2']);
+  await vi.advanceTimersByTimeAsync(400); // t=1400: heavy expires
+  lanes.fire('heavy');
+  expect(calls).toEqual(['sel1', 'hvy1', 'sel2', 'hvy2']);
+  sel2.resolve(); hvy2.resolve(); await flush();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('keeps the watchdog armed when one lane settles while another remains pending, then clears when idle', async () => {
+  const sel = deferred(), hvy = deferred();
+  const custom: NativeHapticBackend = {
+    selection: vi.fn(() => sel.promise),
+    impact: vi.fn(() => hvy.promise),
+    notification: vi.fn(() => Promise.resolve()),
+  };
+  const lanes = createHapticLanes(() => custom);
+  lanes.fire('selection');
+  await flush();
+  await vi.advanceTimersByTimeAsync(200);
+  lanes.fire('heavy');
+  await flush();
+  // Settling selection while heavy is still hung leaves the watchdog active.
+  sel.resolve();
+  await flush();
+  expect(vi.getTimerCount()).toBe(1);
+  // Settling heavy before expiry cancels the watchdog immediately.
+  hvy.resolve();
+  await flush();
+  expect(vi.getTimerCount()).toBe(0);
+});

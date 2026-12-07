@@ -141,7 +141,7 @@ npm run docs:check:tsc  # docs and snippet type check with tsc
 
 The library build (tsup) never used `tsc`, so `npm run build`, tests, and coverage work everywhere. `npm run docs:build` runs tsrs before `next build`; on those platforms run `npm run docs:check:tsc`, then `npm --workspace @bloxwap/haptic-docs exec -- next build`.
 
-Requires Node.js 24 or newer. `bun run dev` invokes the same development script; npm owns the lockfile.
+Requires Node.js 24 or newer. `bun run dev` invokes the same development script; Bun owns `bun.lock`.
 
 Documentation build and preview:
 

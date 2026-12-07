@@ -1,18 +1,20 @@
 "use client";
 
 import {
-  isValidElement, useEffect, useId, useLayoutEffect, useRef, useState,
+  createElement, Fragment, isValidElement, memo, useEffect, useId, useLayoutEffect, useRef, useState,
   type CSSProperties, type MouseEvent, type PointerEvent, type ReactElement,
 } from 'react';
 import type { HapticInput, TriggerOptions, WebHapticsOptions } from 'web-haptics';
 import { BrowserFeedback } from './preview';
 import { useIOSNativeHapticsWhen } from './platform';
 import type { FeedbackPreferences } from './feedback';
+import { prepareFeedback } from './trigger';
+import { cancelVibration, requestVibration } from './vibration';
 
 const useCommittedEffect = typeof document === 'undefined' ? useEffect : useLayoutEffect;
 /** Marks each target wrapper so nested targets can defer to the innermost one. */
 const TARGET = 'data-haptic-target';
-const NESTED = `[${TARGET}]`;
+const NESTED = '[data-haptic-target]';
 const NESTED_CONTROLS = 'button, a[href], input, select, textarea, [contenteditable], [role="button"]';
 const PHYSICAL_INPUT_TYPES = /^(?:button|submit|reset)$/;
 const OBSERVED_ATTRIBUTES = ['disabled', 'aria-disabled', 'inert', 'data-haptic-target', 'href', 'type', 'role', 'contenteditable'];
@@ -106,28 +108,36 @@ function containsTarget(host: Element): boolean {
 }
 
 /**
- * Shared MutationObserver for opted-in iOS targets. Keeps mount/unmount O(N)
- * instead of O(N^2) ancestor observation and ignores overlay self-mutations.
+ * Shared per-root MutationObservers for opted-in iOS targets. Keeps mount/unmount O(N)
+ * instead of O(N^2) ancestor observation, ignores overlay self-mutations, and releases
+ * ShadowRoot observers as soon as their last target unmounts.
  */
+interface RootObserver { observer: MutationObserver; count: number }
 const overlayNodes = /* @__PURE__ */ new WeakSet<Node>();
 const observedEntries = /* @__PURE__ */ new Map<HTMLSpanElement, () => void>();
-const observedRoots = /* @__PURE__ */ new Set<Node>();
-let sharedObserver: MutationObserver | null = null;
+const observedRoots = /* @__PURE__ */ new Map<Node, RootObserver>();
 
 function isOverlayOnly(list: NodeList): boolean {
   for (let i = 0; i < list.length; i++) if (!overlayNodes.has(list[i])) return false;
   return true;
 }
 
-function markTargets(start: Element, dirty: Set<HTMLSpanElement>, descendants: boolean): void {
+function markTargets(start: Element, dirty: Set<HTMLSpanElement> | undefined, descendants: boolean): Set<HTMLSpanElement> | undefined {
   if (descendants && start.childElementCount > 0) {
-    for (const nested of start.querySelectorAll(NESTED)) {
-      if (observedEntries.has(nested as HTMLSpanElement)) dirty.add(nested as HTMLSpanElement);
+    if (observedEntries.size <= 16) {
+      for (const root of observedEntries.keys()) {
+        if (start.contains(root)) (dirty ??= new Set()).add(root);
+      }
+    } else {
+      for (const nested of start.querySelectorAll(NESTED)) {
+        if (observedEntries.has(nested as HTMLSpanElement)) (dirty ??= new Set()).add(nested as HTMLSpanElement);
+      }
     }
   }
   for (let el: Element | null = start; el; el = el.parentElement) {
-    if (observedEntries.has(el as HTMLSpanElement)) dirty.add(el as HTMLSpanElement);
+    if (observedEntries.has(el as HTMLSpanElement)) (dirty ??= new Set()).add(el as HTMLSpanElement);
   }
+  return dirty;
 }
 
 function handleMutations(records: MutationRecord[]): void {
@@ -136,35 +146,44 @@ function handleMutations(records: MutationRecord[]): void {
     const target = record.target as Element;
     if (record.type === 'childList') {
       if (observedEntries.has(target as HTMLSpanElement) && isOverlayOnly(record.addedNodes) && isOverlayOnly(record.removedNodes)) continue;
-      dirty ??= new Set();
-      markTargets(target, dirty, false);
+      dirty = markTargets(target, dirty, false);
       for (const node of record.addedNodes) {
-        if (node.nodeType === 1) markTargets(node as Element, dirty, true);
+        if (node.nodeType === 1) dirty = markTargets(node as Element, dirty, true);
       }
     } else {
-      dirty ??= new Set();
       const attr = record.attributeName;
-      markTargets(target, dirty, attr === 'disabled' || attr === 'inert' || attr === TARGET);
+      dirty = markTargets(target, dirty, attr === 'disabled' || attr === 'inert' || attr === TARGET);
     }
   }
   if (!dirty) return;
   for (const root of dirty) observedEntries.get(root)?.();
 }
 
+function retainRoot(node: Node): void {
+  const entry = observedRoots.get(node);
+  if (entry) { entry.count++; return; }
+  const observer = new MutationObserver(handleMutations);
+  observer.observe(node, OBSERVE_OPTIONS);
+  observedRoots.set(node, { observer, count: 1 });
+}
+
+function releaseRoot(node: Node): void {
+  const entry = observedRoots.get(node)!;
+  if (--entry.count > 0) return;
+  entry.observer.disconnect();
+  observedRoots.delete(node);
+}
+
 function observeTarget(root: HTMLSpanElement, sync: () => void): () => void {
   observedEntries.set(root, sync);
-  if (!sharedObserver) sharedObserver = new MutationObserver(handleMutations);
   const rootNode = root.getRootNode();
   const doc = root.ownerDocument;
-  if (!observedRoots.has(doc)) { observedRoots.add(doc); sharedObserver.observe(doc, OBSERVE_OPTIONS); }
-  if (rootNode !== doc && !observedRoots.has(rootNode)) { observedRoots.add(rootNode); sharedObserver.observe(rootNode, OBSERVE_OPTIONS); }
+  retainRoot(doc);
+  if (rootNode !== doc) retainRoot(rootNode);
   return () => {
     observedEntries.delete(root);
-    if (!observedEntries.size) {
-      sharedObserver?.disconnect();
-      sharedObserver = null;
-      observedRoots.clear();
-    }
+    releaseRoot(doc);
+    if (rootNode !== doc) releaseRoot(rootNode);
   };
 }
 
@@ -180,12 +199,9 @@ interface OverlayHandlers {
 }
 
 interface TargetState {
-  enabled: boolean;
-  disabled: boolean;
   feedback: HapticInput;
   triggerOptions: TriggerOptions | undefined;
   webHapticsOptions: WebHapticsOptions | undefined;
-  native: boolean;
   blocked: boolean;
   engine: BrowserFeedback | null;
   nativeSwitch: HTMLInputElement | null;
@@ -193,29 +209,31 @@ interface TargetState {
   gesture: { x: number; y: number; canceled: boolean } | null;
   warned: string | undefined;
   handlers: OverlayHandlers | null;
+  prevStyle: CSSProperties | undefined;
+  mergedStyle: CSSProperties | undefined;
+}
+
+function resolveActive(wrapper: { current: HTMLSpanElement | null }, state: TargetState, event: MouseEvent, clear: boolean): HTMLElement | null {
+  event.stopPropagation();
+  const host = readHost(wrapper.current!, state.nativeSwitch, state.nativeLabel);
+  const canceled = state.gesture?.canceled;
+  if (clear) state.gesture = null;
+  if (!host || !isPhysicalTarget(host) || canceled || hostDisabled(host)) {
+    state.gesture = null;
+    event.preventDefault();
+    return null;
+  }
+  return host;
 }
 
 function createOverlayHandlers(wrapper: { current: HTMLSpanElement | null }, state: TargetState): OverlayHandlers {
-  const read = () => readHost(wrapper.current!, state.nativeSwitch, state.nativeLabel);
-  const resolveActive = (event: MouseEvent, clear: boolean): HTMLElement | null => {
-    event.stopPropagation();
-    const host = read();
-    const canceled = state.gesture?.canceled;
-    if (clear) state.gesture = null;
-    if (!host || !isPhysicalTarget(host) || canceled || hostDisabled(host)) {
-      state.gesture = null;
-      event.preventDefault();
-      return null;
-    }
-    return host;
-  };
   return {
     setSwitch(el) { if (el) overlayNodes.add(el); state.nativeSwitch = el; },
     setLabel(el) { if (el) overlayNodes.add(el); state.nativeLabel = el; },
-    focusHost() { const host = read(); if (host && isPhysicalTarget(host)) host.focus({ preventScroll: true }); },
-    guardLabel(event) { resolveActive(event, false); },
+    focusHost() { const host = readHost(wrapper.current!, state.nativeSwitch, state.nativeLabel); if (host && isPhysicalTarget(host)) host.focus({ preventScroll: true }); },
+    guardLabel(event) { resolveActive(wrapper, state, event, false); },
     activateHost(event) {
-      const host = resolveActive(event, true);
+      const host = resolveActive(wrapper, state, event, true);
       if (!host) return;
       host.focus({ preventScroll: true });
       host.click();
@@ -227,11 +245,44 @@ function createOverlayHandlers(wrapper: { current: HTMLSpanElement | null }, sta
     },
     onPointerMove(event) {
       const start = state.gesture;
-      if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8) start.canceled = true;
+      if (start && !start.canceled) {
+        const dx = event.clientX - start.x;
+        const dy = event.clientY - start.y;
+        if (dx * dx + dy * dy > 64) start.canceled = true;
+      }
     },
     onPointerCancel() { if (state.gesture) state.gesture.canceled = true; },
   };
 }
+
+const NativeOverlay = /* @__PURE__ */ memo(function NativeOverlay({ handlers }: { handlers: OverlayHandlers }): ReactElement {
+  const switchId = useId();
+  return createElement(
+    Fragment,
+    null,
+    createElement('input', {
+      ref: handlers.setSwitch,
+      ...SWITCH_ATTR,
+      id: switchId,
+      type: 'checkbox',
+      'aria-hidden': 'true',
+      tabIndex: -1,
+      onClick: handlers.activateHost,
+      onFocus: handlers.focusHost,
+      style: SWITCH_STYLE,
+    }),
+    createElement('label', {
+      ref: handlers.setLabel,
+      htmlFor: switchId,
+      'aria-hidden': 'true',
+      onClick: handlers.guardLabel,
+      onPointerDown: handlers.onPointerDown,
+      onPointerMove: handlers.onPointerMove,
+      onPointerCancel: handlers.onPointerCancel,
+      style: LABEL_STYLE,
+    }),
+  );
+});
 
 /** Add physical-tap feedback while keeping the original React target intact. */
 export function HapticTarget({
@@ -245,21 +296,18 @@ export function HapticTarget({
   const wrapper = useRef<HTMLSpanElement>(null);
   const stateRef = useRef<TargetState | null>(null);
   const state = (stateRef.current ??= {
-    enabled, disabled, feedback, triggerOptions, webHapticsOptions, native,
+    feedback, triggerOptions, webHapticsOptions,
     blocked: true, engine: null, nativeSwitch: null, nativeLabel: null, gesture: null, warned: undefined, handlers: null,
+    prevStyle: undefined, mergedStyle: undefined,
   });
   // Stay blocked until the committed host has been checked on the native path.
   const [blockedHost, setBlockedHost] = useState(true);
-  const switchId = useId();
 
   useCommittedEffect(() => {
     // A suspended render must not change the visible target's event behavior.
-    state.enabled = enabled;
-    state.disabled = disabled;
     state.feedback = feedback;
     state.triggerOptions = triggerOptions;
     state.webHapticsOptions = webHapticsOptions;
-    state.native = native;
     try {
       if (process.env.NODE_ENV !== 'production') {
         const root = wrapper.current!;
@@ -306,72 +354,64 @@ export function HapticTarget({
     return disconnect;
   }, [native]);
 
+  const listenClick = !native && enabled && !disabled;
   useEffect(() => {
+    if (!listenClick) return;
     const root = wrapper.current!;
     const requestFeedback = (event: Event) => {
       const options = state;
-      if (options.native || !options.enabled || options.disabled) return;
-      if (typeof navigator.vibrate !== 'function' && !options.webHapticsOptions?.debug && !options.webHapticsOptions?.showSwitch) return;
+      const preview = Boolean(options.webHapticsOptions?.debug || options.webHapticsOptions?.showSwitch);
+      if (!preview && typeof navigator.vibrate !== 'function') return;
       const host = readHost(root, options.nativeSwitch, options.nativeLabel);
       const target = event.target as Element;
       if (!host || !host.contains(target) || !isOwnTarget(target, root) || hostDisabled(host)) return;
       try {
-        options.engine ??= new BrowserFeedback(options.webHapticsOptions);
-        void options.engine.trigger(options.feedback, options.triggerOptions).catch(noop);
+        if (preview) {
+          options.engine ??= new BrowserFeedback(options.webHapticsOptions);
+          void options.engine.trigger(options.feedback, options.triggerOptions).catch(noop);
+        } else {
+          const prepared = prepareFeedback(options.feedback, options.triggerOptions);
+          if (prepared?.hasPulse) requestVibration(prepared.pattern, options);
+        }
       } catch {
         // Feedback failure must leave the original action available.
       }
     };
     // Native capture runs before React's delegated handlers, including stopped clicks.
     root.addEventListener('click', requestFeedback, true);
-    return () => {
-      root.removeEventListener('click', requestFeedback, true);
-      if (state.engine) {
-        state.engine.destroy();
-        state.engine = null;
-      }
-    };
-  }, []);
+    return () => { root.removeEventListener('click', requestFeedback, true); };
+  }, [listenClick]);
 
-  useEffect(() => {
-    // Changing engine settings, platform, or disablement releases old patterns/resources.
+  const debug = webHapticsOptions?.debug;
+  const showSwitch = webHapticsOptions?.showSwitch;
+  useEffect(() => () => {
+    // Changing engine settings, platform, disablement, or unmounting releases active patterns/resources.
     if (state.engine) {
       state.engine.destroy();
       state.engine = null;
+    } else {
+      cancelVibration(state);
     }
-  }, [native, webHapticsOptions?.debug, webHapticsOptions?.showSwitch, enabled, disabled]);
+  }, [native, debug, showSwitch, enabled, disabled]);
 
   const nativeTarget = native && enabled && !disabled && !blockedHost &&
     !child.props.disabled && child.props['aria-disabled'] !== true && child.props['aria-disabled'] !== 'true';
   const handlers = nativeTarget ? (state.handlers ??= createOverlayHandlers(wrapper, state)) : null;
 
-  return (
-    <span ref={wrapper} data-haptic-target="" className={className} style={style ? { ...WRAPPER_STYLE, ...style } : WRAPPER_STYLE}>
-      {child}
-      {handlers && <>
-        <input
-          ref={handlers.setSwitch}
-          {...SWITCH_ATTR}
-          id={switchId}
-          type="checkbox"
-          aria-hidden="true"
-          tabIndex={-1}
-          onClick={handlers.activateHost}
-          onFocus={handlers.focusHost}
-          style={SWITCH_STYLE}
-        />
-        <label
-          ref={handlers.setLabel}
-          htmlFor={switchId}
-          aria-hidden="true"
-          onClick={handlers.guardLabel}
-          onPointerDown={handlers.onPointerDown}
-          onPointerMove={handlers.onPointerMove}
-          onPointerCancel={handlers.onPointerCancel}
-          style={LABEL_STYLE}
-        />
-      </>}
-    </span>
+  let wrapperStyle = WRAPPER_STYLE;
+  if (style) {
+    if (style !== state.prevStyle) {
+      state.prevStyle = style;
+      state.mergedStyle = { ...WRAPPER_STYLE, ...style };
+    }
+    wrapperStyle = state.mergedStyle!;
+  }
+
+  return createElement(
+    'span',
+    { ref: wrapper, 'data-haptic-target': '', className, style: wrapperStyle },
+    child,
+    handlers && createElement(NativeOverlay, { handlers }),
   );
 }
 

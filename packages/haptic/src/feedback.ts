@@ -24,8 +24,13 @@ export interface HapticBackend {
   cancel: () => void | Promise<void>;
   dispose: () => void | Promise<void>;
 }
-async function attempt(action: () => void | Promise<void>): Promise<void> {
-  try { await action(); } catch { /* Feedback cannot reject the host action. */ }
+const RESOLVED = /* @__PURE__ */ Promise.resolve();
+const noop = () => {};
+function attempt(action: () => void | Promise<void>): Promise<void> {
+  try {
+    const result = action();
+    return result ? result.then(noop, noop) : RESOLVED;
+  } catch { return RESOLVED; }
 }
 /** Inject browser/native operations. HIG owns deduplication, cadence and storage. */
 export function createHapticAdapter(backend: HapticBackend) {
@@ -33,27 +38,27 @@ export function createHapticAdapter(backend: HapticBackend) {
   let background = false;
   return {
     capability: backend.capability,
-    async play(event: FeedbackEvent, preferences: FeedbackPreferences): Promise<void> {
-      if (disposed) return;
-      if (event.intent === 'cancel') { await attempt(() => backend.cancel()); return; }
-      if (background || !backend.capability.available || !preferences.haptics || event.cancelled || event.disabled || event.busy || event.suppressed) return;
+    play(event: FeedbackEvent, preferences: FeedbackPreferences): Promise<void> {
+      if (disposed) return RESOLVED;
+      if (event.intent === 'cancel') return attempt(() => backend.cancel());
+      if (background || !backend.capability.available || !preferences.haptics || event.cancelled || event.disabled || event.busy || event.suppressed) return RESOLVED;
       const cue = semanticHaptics[event.intent];
-      if (cue) await attempt(() => backend.trigger(event.impact ?? cue));
+      return cue ? attempt(() => backend.trigger(event.impact ?? cue)) : RESOLVED;
     },
-    async cancel(): Promise<void> {
-      if (!disposed) await attempt(() => backend.cancel());
+    cancel(): Promise<void> {
+      return disposed ? RESOLVED : attempt(() => backend.cancel());
     },
-    async setBackground(value: boolean): Promise<void> {
-      if (disposed) return;
+    setBackground(value: boolean): Promise<void> {
+      if (disposed) return RESOLVED;
       background = value;
-      if (value) await attempt(() => backend.cancel());
+      return value ? attempt(() => backend.cancel()) : RESOLVED;
     },
-    async dispose(): Promise<void> {
-      if (disposed) return;
+    dispose(): Promise<void> {
+      if (disposed) return RESOLVED;
       disposed = true;
       // Start cancellation first, but disposal must not depend on it settling.
       void attempt(() => backend.cancel());
-      await attempt(() => backend.dispose());
+      return attempt(() => backend.dispose());
     },
   };
 }

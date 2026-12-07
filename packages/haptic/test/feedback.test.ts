@@ -37,7 +37,8 @@ it('absorbs synchronous throws and asynchronous failures', async () => {
   const { backend, adapter } = setup();
   backend.trigger.mockImplementationOnce(() => { throw Error('unavailable'); }).mockRejectedValueOnce(Error('rejected'));
   await adapter.play(event, preferences); await adapter.play(event, preferences);
-  backend.cancel.mockRejectedValue(Error('cancel')); backend.dispose.mockImplementation(() => { throw Error('dispose'); });
+  backend.cancel.mockImplementationOnce(() => { throw Error('sync cancel'); }).mockRejectedValue(Error('cancel'));
+  backend.dispose.mockImplementation(() => { throw Error('dispose'); });
   await adapter.play({ ...event, intent: 'cancel' }, preferences);
   await adapter.cancel(); await adapter.setBackground(true); await adapter.dispose();
 });

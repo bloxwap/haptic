@@ -19,54 +19,33 @@ export interface ExpoHapticsModule {
 }
 
 /**
+ * Build the platform backend from the `expo-haptics` module. Enum values are
+ * resolved once here so each tap is a direct native call with no lookups.
  * Android uses View.performHapticFeedback constants rather than Expo's
  * impact/notification calls, which Expo implements with Vibrator effects there.
  */
-const ANDROID_CONSTANT = {
-  selection: 'Segment_Tick',
-  light: 'Virtual_Key',
-  medium: 'Context_Click',
-  heavy: 'Long_Press',
-  success: 'Confirm',
-  warning: 'Reject',
-  error: 'Reject',
-} as const satisfies Record<HapticKind, string>;
-
-/**
- * Build the platform backend from the `expo-haptics` module. Enum values are
- * resolved once here so each tap is a direct native call with no lookups.
- */
 export function createExpoHapticBackend(haptics: ExpoHapticsModule, os: string = Platform.OS): NativeHapticBackend {
-  type Call = (value: unknown) => Promise<void>;
-  const android = os === 'android' && haptics.AndroidHaptics && haptics.performAndroidHapticsAsync;
-  if (android) {
-    const perform = haptics.performAndroidHapticsAsync as Call;
-    const constant = (kind: HapticKind) => haptics.AndroidHaptics![ANDROID_CONSTANT[kind]];
-    const selection = constant('selection');
-    const impact = { light: constant('light'), medium: constant('medium'), heavy: constant('heavy') };
-    const notification = { success: constant('success'), warning: constant('warning'), error: constant('error') };
-    return {
-      selection: () => perform(selection),
-      impact: style => perform(impact[style]),
-      notification: type => perform(notification[type]),
+  const { AndroidHaptics: android, performAndroidHapticsAsync: perform } = haptics;
+  if (os === 'android' && android && perform) {
+    const map = {
+      selection: android.Segment_Tick,
+      light: android.Virtual_Key,
+      medium: android.Context_Click,
+      heavy: android.Long_Press,
+      success: android.Confirm,
+      warning: android.Reject,
+      error: android.Reject,
     };
+    const run = (kind: HapticKind) => perform(map[kind] as never);
+    return { selection: () => perform(map.selection as never), impact: run, notification: run };
   }
-  const impactAsync = haptics.impactAsync as Call;
-  const notificationAsync = haptics.notificationAsync as Call;
-  const impact = {
-    light: haptics.ImpactFeedbackStyle.Light,
-    medium: haptics.ImpactFeedbackStyle.Medium,
-    heavy: haptics.ImpactFeedbackStyle.Heavy,
-  };
-  const notification = {
-    success: haptics.NotificationFeedbackType.Success,
-    warning: haptics.NotificationFeedbackType.Warning,
-    error: haptics.NotificationFeedbackType.Error,
-  };
+  const { ImpactFeedbackStyle: I, NotificationFeedbackType: N } = haptics;
+  const impact = { light: I.Light, medium: I.Medium, heavy: I.Heavy };
+  const notification = { success: N.Success, warning: N.Warning, error: N.Error };
   return {
     selection: () => haptics.selectionAsync(),
-    impact: style => impactAsync(impact[style]),
-    notification: type => notificationAsync(notification[type]),
+    impact: style => haptics.impactAsync(impact[style] as never),
+    notification: type => haptics.notificationAsync(notification[type] as never),
   };
 }
 

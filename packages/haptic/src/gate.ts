@@ -4,12 +4,12 @@ interface Gate {
   enabled: boolean;
   disabledRevision: number;
   notifying: boolean;
-  pending: boolean | undefined;
+  pending?: boolean;
   listeners: Set<(on: boolean) => void>;
 }
 function gate(): Gate {
   const registry = globalThis as typeof globalThis & { [key]?: Gate };
-  return registry[key] ??= { enabled: true, disabledRevision: 0, notifying: false, pending: undefined, listeners: new Set() };
+  return registry[key] ??= { enabled: true, disabledRevision: 0, notifying: false, listeners: new Set() };
 }
 
 /** Whether `haptics.*` accepts new feedback. Persistence belongs to the host. */

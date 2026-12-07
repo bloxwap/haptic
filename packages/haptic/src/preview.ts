@@ -4,73 +4,103 @@ import { cancelVibration, requestVibration } from './vibration';
 
 const RESOLVED = /* @__PURE__ */ Promise.resolve();
 
+let sharedLabel: HTMLLabelElement | undefined;
+let sharedCheckbox: HTMLInputElement | undefined;
+let domHolders = 0;
+let visibleHolders = 0;
+
+let sharedAudio: AudioContext | undefined;
+let sharedBuffer: AudioBuffer | undefined;
+let sharedGain: GainNode | undefined;
+let audioHolders = 0;
+
+let activePreview: BrowserFeedback | undefined;
+
+function disconnectSource(this: AudioScheduledSourceNode): void {
+  this.disconnect();
+}
+
 /** Browser vibration and optional audio/visual preview with an explicit lifetime. */
 export class BrowserFeedback {
   private disposed = false;
   private generation = 0;
   private frame: number | undefined;
-  private audio: AudioContext | undefined;
-  private decay: Float32Array | undefined;
-  private label: HTMLLabelElement | undefined;
-  private checkbox: HTMLInputElement | undefined;
+  private hasDom = false;
+  private hasAudio = false;
   constructor(private readonly options: WebHapticsOptions = {}) {}
 
   trigger(input: HapticInput, options?: TriggerOptions): Promise<void> {
     if (this.disposed) return RESOLVED;
+    const preview = Boolean(this.options.debug || this.options.showSwitch);
     const feedback = prepareFeedback(input, options);
     if (!feedback || !feedback.hasPulse) return RESOLVED;
     this.stopPreview();
     const generation = this.generation;
     if (typeof navigator.vibrate === 'function') requestVibration(feedback.pattern, this);
-    if (!this.options.debug && !this.options.showSwitch) return RESOLVED;
+    if (!preview) return RESOLVED;
     return this.startPreview(feedback.events, generation);
   }
 
   private async startPreview(events: FeedbackPulse[], generation: number): Promise<void> {
     const checkbox = this.ensureDOM();
     if (this.options.debug && typeof AudioContext !== 'undefined') {
-      this.audio ??= new AudioContext();
-      if (this.audio.state === 'suspended') await this.audio.resume();
+      sharedAudio ??= new AudioContext();
+      if (!this.hasAudio) {
+        this.hasAudio = true;
+        audioHolders++;
+      }
+      if (sharedAudio.state === 'suspended') {
+        try { await sharedAudio.resume(); } catch { return; }
+      }
     }
     // resume() can finish after cancel, replacement, disabling, or unmount.
     if (this.disposed || this.generation !== generation) return;
+    activePreview?.stopPreview();
+    activePreview = this;
     this.run(events, generation, checkbox);
   }
 
   private ensureDOM(): HTMLInputElement {
-    if (this.checkbox) return this.checkbox;
-    const label = document.createElement('label');
-    label.textContent = 'Haptic feedback';
-    label.dataset.hapticPreview = '';
-    label.style.cssText = 'position:fixed;bottom:10px;left:10px;padding:5px 10px;background:#000b;color:white;z-index:9999';
-    label.hidden = !this.options.showSwitch;
-    const checkbox = document.createElement('input');
-    checkbox.type = 'checkbox';
-    checkbox.tabIndex = -1;
-    label.append(checkbox);
-    document.body.append(label);
-    this.label = label;
-    this.checkbox = checkbox;
-    return checkbox;
+    if (!this.hasDom) {
+      if (!sharedLabel) {
+        const label = document.createElement('label');
+        label.textContent = 'Haptic feedback';
+        label.dataset.hapticPreview = '';
+        label.style.cssText = 'position:fixed;bottom:10px;left:10px;padding:5px 10px;background:#000b;color:white;z-index:9999';
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.tabIndex = -1;
+        label.append(checkbox);
+        document.body.append(label);
+        sharedLabel = label;
+        sharedCheckbox = checkbox;
+      }
+      this.hasDom = true;
+      domHolders++;
+      if (this.options.showSwitch) visibleHolders++;
+      sharedLabel.hidden = visibleHolders === 0;
+    }
+    return sharedCheckbox!;
   }
 
   private tick(intensity: number, checkbox: HTMLInputElement): void {
     checkbox.checked = !checkbox.checked;
-    if (!this.audio) return;
-    const length = Math.ceil(this.audio.sampleRate * 0.004);
-    const buffer = this.audio.createBuffer(1, length, this.audio.sampleRate);
-    const samples = buffer.getChannelData(0);
-    let decay = this.decay;
-    if (!decay || decay.length !== samples.length) {
-      decay = new Float32Array(samples.length);
-      for (let i = 0; i < samples.length; i++) decay[i] = Math.exp(-i / 25) * 0.5;
-      this.decay = decay;
+    if (!this.hasAudio) return;
+    const audio = sharedAudio!;
+    if (!sharedBuffer) {
+      const buffer = audio.createBuffer(1, Math.ceil(audio.sampleRate * 0.004), audio.sampleRate);
+      const samples = buffer.getChannelData(0);
+      for (let i = 0; i < samples.length; i++) samples[i] = (Math.random() * 2 - 1) * Math.exp(-i / 25) * 0.5;
+      const gain = audio.createGain();
+      gain.connect(audio.destination);
+      sharedBuffer = buffer;
+      sharedGain = gain;
     }
-    for (let index = 0; index < samples.length; index++) samples[index] = (Math.random() * 2 - 1) * decay[index] * intensity;
-    const source = this.audio.createBufferSource();
-    source.buffer = buffer;
-    source.connect(this.audio.destination);
-    source.onended = () => source.disconnect();
+    sharedGain!.gain.value = intensity;
+    const source = audio.createBufferSource();
+    source.buffer = sharedBuffer;
+    source.connect(sharedGain!);
+    source.onended = disconnectSource;
     source.start();
   }
 
@@ -90,7 +120,10 @@ export class BrowserFeedback {
       if (this.disposed || generation !== this.generation) return;
       this.frame = undefined;
       const time = now - start;
-      if (time >= elapsed) return;
+      if (time >= elapsed) {
+        activePreview = undefined;
+        return;
+      }
       while (cursor < segments.length && time >= segments[cursor].end) cursor++;
       const segment = cursor < segments.length && time >= segments[cursor].start ? segments[cursor] : undefined;
       try {
@@ -106,6 +139,7 @@ export class BrowserFeedback {
 
   private stopPreview(): void {
     this.generation++;
+    if (activePreview === this) activePreview = undefined;
     if (this.frame !== undefined) cancelAnimationFrame(this.frame);
     this.frame = undefined;
   }
@@ -114,12 +148,23 @@ export class BrowserFeedback {
     if (this.disposed) return;
     this.disposed = true;
     this.cancel();
-    this.label?.remove();
-    this.label = undefined;
-    this.checkbox = undefined;
-    const audio = this.audio;
-    this.audio = undefined;
-    this.decay = undefined;
-    try { if (audio) void audio.close().catch(() => {}); } catch { /* Cleanup stays best-effort. */ }
+    if (this.hasDom) {
+      this.hasDom = false;
+      if (this.options.showSwitch) visibleHolders--;
+      if (--domHolders === 0) {
+        sharedLabel!.remove();
+        sharedLabel = sharedCheckbox = undefined;
+      } else {
+        sharedLabel!.hidden = visibleHolders === 0;
+      }
+    }
+    if (this.hasAudio) {
+      this.hasAudio = false;
+      if (--audioHolders === 0) {
+        const audio = sharedAudio!;
+        sharedAudio = sharedBuffer = sharedGain = undefined;
+        try { void audio.close().catch(() => {}); } catch { /* Cleanup stays best-effort. */ }
+      }
+    }
   }
 }

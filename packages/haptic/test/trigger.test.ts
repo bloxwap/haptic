@@ -143,5 +143,17 @@ describe('imperative vibration', () => {
     await expect(triggerHaptic()).resolves.toEqual({ delivered: false, mechanism: 'none', reason: 'vibration-rejected' });
     await expect(triggerHaptic()).resolves.toEqual({ delivered: false, mechanism: 'none', reason: 'vibration-error' });
     await expect(triggerHaptic(20, { intensity: NaN })).resolves.toMatchObject({ reason: 'invalid-input' });
+    await expect(triggerHaptic('selection', { intensity: NaN })).resolves.toMatchObject({ reason: 'invalid-input' });
+  });
+
+  it('reuses cached preset feedback even when triggerOptions is supplied', async () => {
+    const { prepareFeedback } = await import('../src/trigger');
+    const base = prepareFeedback('selection');
+    const withLow = prepareFeedback('selection', { intensity: 0.2 });
+    const withHigh = prepareFeedback('selection', { intensity: 0.9 });
+    expect(base).not.toBeNull();
+    expect(withLow).toBe(base);
+    expect(withHigh).toBe(base);
+    expect(prepareFeedback('selection', { intensity: Infinity })).toBeNull();
   });
 });
