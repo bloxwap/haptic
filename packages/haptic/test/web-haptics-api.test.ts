@@ -47,4 +47,23 @@ describe('web haptics object', () => {
     const { haptics } = await load();
     expect(() => haptics.heavy()).not.toThrow();
   });
+
+  it('recovers when userActivation.hasBeenActive flips true and stops polling afterward', async () => {
+    const vibrate = vi.fn(() => true);
+    let active = false;
+    const reads = vi.fn(() => active);
+    const userActivation = Object.defineProperty({}, 'hasBeenActive', { get: reads });
+    vi.stubGlobal('navigator', { vibrate, userActivation });
+    const { haptics } = await load();
+    haptics.selection();
+    expect(vibrate).not.toHaveBeenCalled();
+    expect(reads).toHaveBeenCalledTimes(1);
+    active = true;
+    haptics.selection();
+    expect(vibrate).toHaveBeenCalledTimes(1);
+    expect(reads).toHaveBeenCalledTimes(2);
+    haptics.selection();
+    expect(vibrate).toHaveBeenCalledTimes(2);
+    expect(reads).toHaveBeenCalledTimes(2);
+  });
 });

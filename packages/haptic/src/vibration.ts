@@ -10,7 +10,8 @@ export function requestVibration(pattern: number[], owner: object | null = null)
   return accepted;
 }
 export function cancelVibration(owner: object): void {
-  if (state().owner !== owner) return;
-  state().owner = null;
+  const current = state();
+  if (current.owner !== owner) return;
+  current.owner = null;
   try { navigator.vibrate(0); } catch { /* Cleanup remains safe if the API disappears. */ }
 }
