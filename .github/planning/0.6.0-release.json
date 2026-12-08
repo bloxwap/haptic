@@ -1,0 +1,9 @@
+{
+  "versions": [
+    "0.6.0"
+  ],
+  "implementationCommit": "93e16c2ca65c17de0bdf731ac7b581f765d67f57",
+  "decidedAt": "2026-12-08T15:54:00Z",
+  "deviceCertification": "pending",
+  "reason": "The maintainer requested continuing the 0.6.0 release. This scoped decision covers the runtime performance optimizations, test coverage improvements, and docs updates merged in #80 at commit 93e16c2ca65c17de0bdf731ac7b581f765d67f57. Automated validation covers the React 18/19 matrix, browser interactions, documentation build and smoke checks, package metadata, and packed native Metro consumers. No physical-device observations were recorded. Physical-device and VoiceOver certification remains pending in #9 and is disclosed; this decision does not certify hardware or apply to later versions."
+}
