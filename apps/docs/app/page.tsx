@@ -11,8 +11,8 @@ export default function Home() {
     <section className="hero">
       <div className="hero-copy">
         <p className="eyebrow"><span className="status-dot" /> Bloxwap / Haptic</p>
-        <h1>Give your interface<br />a physical response.</h1>
-        <p className="hero-description">Wrap a React target in Haptic. Taps get feedback, and your button keeps its handlers, ref, focus, and accessibility.</p>
+        <h1>Give your interface<br /><span>a physical response.</span></h1>
+        <p className="hero-description">Add a subtle tick to a switch or a stronger pulse to a confirmation. Wrap your React component and keep its existing handlers, focus, and ref.</p>
         <div className="hero-actions"><a href="#board" className="hig-button" data-intent="primary">Try the haptic board <span aria-hidden="true">↓</span></a><Link className="hig-button" data-intent="secondary" href="/docs">Read the docs <span aria-hidden="true">→</span></Link></div>
         <InstallCommand />
         <p className="support-note">Available on npm. <a className="text-link" href={`${repository}/releases/latest`}>Read the release notes</a>.</p>
