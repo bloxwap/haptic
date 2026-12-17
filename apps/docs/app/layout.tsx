@@ -8,6 +8,7 @@ import './global.css';
 
 const defaultTitle = 'Bloxwap Haptic — Haptic feedback for React & React Native';
 const description = 'Haptic feedback for React and React Native. Physical taps on iOS, patterns on vibration-capable browsers, Expo Haptics on native, and a target that keeps its original behavior.';
+const ogImage = { url: canonical('/og.png'), width: 1200, height: 630, alt: siteName };
 
 export const viewport: Viewport = {
   width: 'device-width',
@@ -30,14 +31,14 @@ export const metadata: Metadata = {
     type: 'website',
     locale: 'en_US',
     url: canonical('/'),
-    images: [{ url: canonical('/icon.svg'), width: 100, height: 100, alt: siteName }],
+    images: [ogImage],
   },
   twitter: {
     card: 'summary_large_image',
     site: '@bloxwap',
     title: defaultTitle,
     description,
-    images: [canonical('/icon.svg')],
+    images: [ogImage],
   },
 };
 

@@ -11,7 +11,6 @@ const presets = [
 ] as const;
 const customPattern: HapticInput = [{ duration: 30 }, { delay: 60, duration: 30 }];
 const gridStyle = { display: 'grid' } as const;
-
 interface PresetTargetProps {
   name: string;
   input: HapticInput;

@@ -60,8 +60,10 @@ html > body[data-scroll-locked] { margin-right: 0 !important; --removed-body-scr
 /* HIG buttons are 44px by default (hig#80); coarse pointers keep the comfortable 48px target role. */
 @media (pointer: coarse) {
   :root { --docs-target: var(--hig-density-comfortable-target); }
+  .hig-button { min-height: var(--hig-density-comfortable-target); }
 }
 :where(.home, #nd-docs-layout, .not-found, [role='dialog']) .hig-input { border-color: var(--hig-faint); font-family: var(--font-mono); }
+#nd-nav :is(a, button), #nd-subnav :is(a, button), #nd-sidebar :is(a, button) { min-width: var(--docs-target); min-height: var(--docs-target); }
 
 /* Strip resting borders from card and panel surfaces while keeping semantic callout severity styling. */
 .code-window .hig-surface,

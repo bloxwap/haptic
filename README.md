@@ -211,6 +211,8 @@ bun run docs:check:tsc   # docs and snippet type check with tsc
 
 The library build (`tsup`) does not depend on `tsrs`, so `bun run build`, tests, and coverage work everywhere. `bun run docs:build` runs `tsrs` before `next build`; on Windows or an Intel Mac, run `bun run docs:check:tsc`, then `npm --workspace @bloxwap/haptic-docs exec -- next build`.
 
+Requires Node.js 24 or newer. `bun run dev` invokes the same development script; Bun owns `bun.lock`.
+
 Documentation build, verification, and preview (served locally at `http://localhost:3905` with `bun run dev`):
 
 ```sh
