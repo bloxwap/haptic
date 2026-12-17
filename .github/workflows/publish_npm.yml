@@ -50,6 +50,7 @@ jobs:
         with:
           no-cache: true
       - run: bun install --frozen-lockfile
+      - run: npm run build
       - name: Run lint, typecheck, unit tests, pack checks, and docs build in parallel
         run: |
           set -euo pipefail

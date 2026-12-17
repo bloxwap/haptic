@@ -1,8 +1,5 @@
 name: Registry smoke
 on:
-  workflow_run:
-    workflows: ['Publish npm']
-    types: [completed]
   workflow_dispatch:
     inputs:
       version:
@@ -13,10 +10,12 @@ permissions:
   contents: read
 jobs:
   verify:
-    # Run automatically after a successful npm publish, or on manual dispatch.
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository)
+    # Security: never run fork PR code on the self-hosted runner.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 15
+    env:
+      HAPTIC_REGISTRY_VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,25 +30,8 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           no-cache: true
-      - name: Resolve published version
-        id: ver
-        env:
-          INPUT_VERSION: ${{ inputs.version }}
-          RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
-        run: |
-          version="$INPUT_VERSION"
-          if [ -z "$version" ] && [[ "$RUN_BRANCH" == v* ]]; then
-            version="${RUN_BRANCH#v}"
-          fi
-          if [ -z "$version" ]; then
-            version=$(node -p "require('./packages/haptic/package.json').version")
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
       - run: bun install --frozen-lockfile
       - uses: ./.github/actions/playwright-browsers
         with:
           browsers: chromium
-      - name: Verify published registry package
-        env:
-          HAPTIC_REGISTRY_VERSION: ${{ steps.ver.outputs.version }}
-        run: npm run registry:check
+      - run: npm run registry:check
