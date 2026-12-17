@@ -1,28 +1,28 @@
 /*
- * Fumadocs bridge. The palette, spacing and control geometry come from the
+ * Fumadocs bridge. The palette, spacing, and control geometry come from
  * @bloxwap/hig/tokens and @bloxwap/hig/react (including the radius
- * roles in @bloxwap/hig/tokens/css); this file only maps them onto Fumadocs/
- * Tailwind names and adds docs-only type steps.
- * Never add color literals here (npm run lint rejects them).
+ * roles in @bloxwap/hig/tokens/css); this file only maps them onto Fumadocs
+ * and Tailwind names and adds docs-only steps.
+ * Never add color literals or HIG token definitions here (npm run lint rejects them).
  */
 :root,
 .dark,
 .dark #nd-sidebar {
   --color-fd-background: var(--hig-background);
   --color-fd-foreground: var(--hig-text);
-  --color-fd-card: var(--hig-background);
-  --color-fd-card-foreground: var(--hig-text);
-  --color-fd-popover: var(--hig-surface);
-  --color-fd-popover-foreground: var(--hig-text);
   --color-fd-muted: var(--hig-nested);
   --color-fd-muted-foreground: var(--hig-muted);
+  --color-fd-popover: var(--hig-nested);
+  --color-fd-popover-foreground: var(--hig-text);
+  --color-fd-card: var(--hig-surface);
+  --color-fd-card-foreground: var(--hig-text);
   --color-fd-secondary: var(--hig-surface);
   --color-fd-secondary-foreground: var(--hig-text);
-  --color-fd-border: var(--hig-border);
-  --color-fd-primary: var(--hig-action);
-  --color-fd-primary-foreground: var(--hig-onAction);
   --color-fd-accent: var(--hig-surface);
   --color-fd-accent-foreground: var(--hig-text);
+  --color-fd-border: var(--hig-nested);
+  --color-fd-primary: var(--hig-action);
+  --color-fd-primary-foreground: var(--hig-onAction);
   --color-fd-ring: var(--hig-focus);
 }
 
@@ -30,17 +30,23 @@
   --docs-radius-surface: var(--hig-radius-xl);
   --docs-radius-nested: var(--hig-radius-lg);
   --docs-target: var(--hig-button);
-  --docs-text-2xs: .6875rem;
-  --docs-transition: 120ms ease-out;
+  --docs-text-2xs: 0.6875rem;
+  --docs-transition: var(--hig-motion-duration-fast) var(--hig-motion-easing-standard);
 }
 
 @theme inline {
-  --font-sans: var(--font-bloxwap-sans), ui-rounded, system-ui, sans-serif;
-  --font-mono: var(--font-bloxwap-mono), ui-monospace, monospace;
+  --font-sans: var(--hig-font-sans);
+  --font-mono: var(--hig-font-mono);
+  --text-3xs: 0.625rem;
+  --text-2xs: 0.6875rem;
+  --radius-sm: var(--hig-radius-sm);
+  --radius-md: var(--hig-radius-md);
+  --radius-lg: var(--hig-radius-lg);
+  --radius-xl: var(--hig-radius-xl);
   --color-background: var(--hig-background);
   --color-foreground: var(--hig-text);
   --color-card: var(--hig-surface);
   --color-muted: var(--hig-nested);
   --color-muted-foreground: var(--hig-muted);
-  --color-border: var(--hig-border);
+  --color-border: var(--hig-nested);
 }

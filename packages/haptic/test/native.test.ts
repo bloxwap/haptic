@@ -29,7 +29,7 @@ function manualBackend() {
   return { backend, call, inflight };
 }
 
-const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+const flush = async () => { await Promise.resolve(); await Promise.resolve(); };
 
 
 describe('default expo-haptics backend', () => {

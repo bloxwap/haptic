@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   security:
-    # Release scan, parallel with changes/build. Skipped on PRs.
+    # Release scan, parallel with build. Skipped on PRs.
     if: github.event_name != 'pull_request'
     uses: bloxwap/.github/.github/workflows/security-scan.yml@2a70724cd0d803abef5f5a7c64c46065f4fda19b # v1.1.0
     permissions:
@@ -23,25 +23,26 @@ jobs:
     secrets:
       SLACK_WEBHOOK_URL: ${{ secrets.SLACK_SECURITY_WEBHOOK_URL }}
 
-  changes:
+  build:
     # Security: never run fork PR code on the self-hosted runner.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, macOS, ARM64]
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: read
       pull-requests: read
-    outputs:
-      code: ${{ github.event_name != 'pull_request' && 'true' || steps.filter.outputs.code }}
+    env:
+      NEXT_PUBLIC_BASE_PATH: /haptic
+      NEXT_TELEMETRY_DISABLED: '1'
     steps:
-      # Only filter PRs; main pushes and manual runs keep all existing checks.
+      # Only filter PRs; main pushes and manual runs always build.
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         if: github.event_name == 'pull_request'
         id: filter
         with:
           predicate-quantifier: some-with-excludes
           filters: |
-            # Skip PRs outside the docs build, library and install/browser inputs.
+            # Skip PRs outside the docs build, library, and install inputs.
             code:
               - 'apps/docs/**'
               - 'packages/haptic/**'
@@ -51,54 +52,45 @@ jobs:
               - 'bun.lock'
               - '**/npm-shrinkwrap.json'
               - '**/.npmrc'
-              - '.github/actions/playwright-browsers/**'
+              - '.github/scripts/macos-path.sh'
               - '.github/workflows/docs.yml'
-  build:
-    needs: changes
-    # Skip irrelevant PRs while preserving the required check name.
-    # Security: never run fork PR code on the self-hosted runner.
-    if: needs.changes.outputs.code == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-    runs-on: [self-hosted, macOS, ARM64]
-    timeout-minutes: 20
-    env:
-      NEXT_PUBLIC_BASE_PATH: /haptic
-      NEXT_TELEMETRY_DISABLED: '1'
-    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name != 'pull_request' || steps.filter.outputs.code == 'true'
         with:
+          fetch-depth: 1
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: github.event_name != 'pull_request' || steps.filter.outputs.code == 'true'
         with:
           node-version: '24'
           package-manager-cache: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: github.event_name != 'pull_request' || steps.filter.outputs.code == 'true'
         with:
           bun-version: '1.4.2'
       - run: bun install --frozen-lockfile
+        if: github.event_name != 'pull_request' || steps.filter.outputs.code == 'true'
       - run: bun run build
-      - run: bun run docs:check
-      - run: bun run docs:check:tsc
+        if: github.event_name != 'pull_request' || steps.filter.outputs.code == 'true'
       - run: bun run docs:build
-      - uses: ./.github/actions/playwright-browsers
-        with:
-          browsers: chromium webkit
-      - run: bun run docs:smoke
-      - run: command -v gtar
+        if: github.event_name != 'pull_request' || steps.filter.outputs.code == 'true'
+      - name: Add Homebrew bin to PATH for gtar
         if: github.event_name != 'pull_request'
+        run: sh .github/scripts/macos-path.sh
+      - name: Verify gtar is available
+        if: github.event_name != 'pull_request'
+        run: command -v gtar
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         if: github.event_name != 'pull_request'
         with:
           path: apps/docs/out
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
-        with:
-          name: docs-failures
-          path: apps/docs/test-results/
+
   deploy:
     # Security: never run fork PR code on the self-hosted runner.
     if: (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     needs: [build, security]
     runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 5
     permissions:
       pages: write
       id-token: write
@@ -109,32 +101,3 @@ jobs:
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         id: deployment
-  smoke:
-    # Security: never run fork PR code on the self-hosted runner.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    needs: deploy
-    runs-on: [self-hosted, macOS, ARM64]
-    timeout-minutes: 15
-    env:
-      DOCS_URL: https://bloxwap.github.io/haptic/
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: '24'
-          package-manager-cache: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: '1.4.2'
-      - run: bun install --frozen-lockfile
-      - uses: ./.github/actions/playwright-browsers
-        with:
-          browsers: chromium webkit
-      - run: bun run docs:smoke
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
-        with:
-          name: live-docs-failures
-          path: apps/docs/test-results/

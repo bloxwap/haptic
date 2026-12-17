@@ -1,8 +1,15 @@
-import { cleanup } from '@testing-library/react';
-import { afterEach, beforeEach, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, vi } from 'vitest';
+
+let reactCleanup: (() => void) | undefined;
+
+beforeAll(async () => {
+  if (typeof document !== 'undefined') {
+    ({ cleanup: reactCleanup } = await import('@testing-library/react'));
+  }
+});
 
 afterEach(() => {
-  cleanup();
+  reactCleanup?.();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
