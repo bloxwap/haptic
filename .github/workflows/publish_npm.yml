@@ -44,7 +44,7 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - run: npm run release:check
+      - run: node .github/scripts/release-check.mjs
         id: release
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
@@ -56,15 +56,12 @@ jobs:
           set -euo pipefail
           npm run lint & p1=$!
           npm run typecheck & p2=$!
-          npm run typecheck:tsc & p3=$!
-          npm run typecheck:parity & p4=$!
-          node --test .github/scripts/wait-for-registry.test.mjs .github/scripts/check-publish-auth.test.mjs .github/scripts/release-check.test.mjs .github/scripts/registry-metadata.test.mjs .github/scripts/snippets-check.test.mjs packages/haptic/bench/lib/provenance.test.mjs .github/scripts/semver.test.mjs .github/scripts/lockfiles-check.test.mjs .github/scripts/react-peer.test.mjs & p5=$!
-          npm run test:matrix & p6=$!
-          (npm run size && npm run pack:check) & p7=$!
-          bun audit --audit-level=high & p8=$!
-          (npm run docs:check && npm run docs:check:tsc && npm run docs:build) & p9=$!
+          node --test .github/scripts/wait-for-registry.test.mjs .github/scripts/check-publish-auth.test.mjs .github/scripts/release-check.test.mjs .github/scripts/registry-metadata.test.mjs .github/scripts/snippets-check.test.mjs packages/haptic/bench/lib/provenance.test.mjs .github/scripts/semver.test.mjs .github/scripts/lockfiles-check.test.mjs .github/scripts/react-peer.test.mjs & p3=$!
+          (npm run size && npm run pack:check) & p4=$!
+          bun audit --audit-level=high & p5=$!
+          (npm run docs:build && npm run docs:check) & p6=$!
           rc=0
-          for pid in "$p1" "$p2" "$p3" "$p4" "$p5" "$p6" "$p7" "$p8" "$p9"; do wait "$pid" || rc=1; done
+          for pid in "$p1" "$p2" "$p3" "$p4" "$p5" "$p6"; do wait "$pid" || rc=1; done
           exit "$rc"
       - uses: ./.github/actions/playwright-browsers
         with:

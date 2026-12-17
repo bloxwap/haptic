@@ -1,0 +1,25 @@
+# Bloxwap Haptic
+
+> Haptic feedback for React and React Native (`@bloxwap/haptic`). Wrap a React target without replacing its handlers, ref, focus, or accessibility: opt-in physical taps on iOS WebKit, eleven presets and custom patterns on vibration-capable browsers, and Expo Haptics on React Native.
+
+Install: `npm install @bloxwap/haptic`
+
+## Docs
+
+- [Get started](https://bloxwap.github.io/haptic/docs/): add feedback to a React target without replacing its behavior
+- [API](https://bloxwap.github.io/haptic/docs/api/): every component, prop, helper, and public type
+- [Presets and patterns](https://bloxwap.github.io/haptic/docs/patterns/): eleven feedback presets and four ways to describe custom vibration
+- [Platforms and accessibility](https://bloxwap.github.io/haptic/docs/platforms/): physical iOS taps, browser vibration, hydration, and device verification
+- [Interaction examples](https://bloxwap.github.io/haptic/docs/examples/): try actions, refs, forms, disabled targets, links, and drawer handling
+- [Migration](https://bloxwap.github.io/haptic/docs/migration/): move existing `@joeblau/haptic` usage to `@bloxwap/haptic`
+- [HIG integration](https://bloxwap.github.io/haptic/docs/hig/): semantic feedback, host preferences, and platform boundaries
+- [Development](https://bloxwap.github.io/haptic/docs/development/): build the package and docs from one workspace
+- [Releasing](https://bloxwap.github.io/haptic/docs/releasing/): prepare and verify a public npm artifact from the release source
+
+## Indexes
+
+- [Home](https://bloxwap.github.io/haptic/)
+- [Sitemap](https://bloxwap.github.io/haptic/sitemap.xml)
+- [Search index](https://bloxwap.github.io/haptic/search.json)
+- [Source](https://github.com/bloxwap/haptic)
+- [Bloxwap Open Source](https://bloxwap.github.io/)

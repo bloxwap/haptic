@@ -129,6 +129,17 @@ test('home demo, docs, static search, deep links, and responsive layout', async 
   await expect(page.getByRole('main')).toContainText('triggerOptions');
   if (page.viewportSize()!.width <= 600) await page.getByRole('button', { name: 'Open Sidebar', exact: true }).first().click();
   await page.getByRole('link', { name: 'Interaction examples', exact: true }).first().click();
+  const input = page.getByLabel('Form value');
+  const inputColors = await input.evaluate(element => {
+    const probe = document.createElement('div');
+    probe.style.color = 'var(--hig-faint)';
+    element.parentElement!.appendChild(probe);
+    const border = getComputedStyle(element).borderTopColor;
+    const expected = getComputedStyle(probe).color;
+    probe.remove();
+    return { border, expected };
+  });
+  expect(inputColors.border).toBe(inputColors.expected);
   await page.getByRole('button', { name: 'Count action' }).click();
   await expect(page.locator('#interaction-result')).toContainText('Actions: 1');
   await page.getByRole('button', { name: 'Submit form' }).click();
@@ -136,11 +147,20 @@ test('home demo, docs, static search, deep links, and responsive layout', async 
   await page.getByLabel('Form value').fill('changed');
   await page.getByRole('button', { name: 'Reset form' }).click();
   await expect(page.getByLabel('Form value')).toHaveValue('original');
-  await page.getByRole('button', { name: 'Open drawer example' }).click();
+  const opener = page.getByRole('button', { name: 'Open drawer example' });
+  await expect(opener).toHaveAttribute('aria-haspopup', 'dialog');
+  await opener.click();
   const drawer = page.getByRole('dialog', { name: 'Haptic inside a Vaul drawer' });
   await expect(drawer).toBeVisible();
-  await drawer.getByRole('button', { name: 'Drawer action', exact: true }).click();
+  const drawerAction = drawer.getByRole('button', { name: 'Drawer action', exact: true });
+  await expect(drawerAction).toBeFocused();
+  const drawerStatus = drawer.getByRole('status');
+  await expect(drawerStatus).toBeVisible();
+  await expect(drawerStatus).toHaveText('Actions: 1');
+  await drawerAction.click();
+  await expect(drawerStatus).toHaveText('Actions: 2');
   await drawer.getByRole('button', { name: 'Close drawer', exact: true }).click();
+  await expect(opener).toBeFocused();
   await expect(page.locator('#interaction-result')).toContainText('Actions: 2');
   expect(errors).toEqual([]);
   const index = await page.request.get(new URL('search.json', baseURL!).href);
@@ -149,6 +169,10 @@ test('home demo, docs, static search, deep links, and responsive layout', async 
 
 test('HIG palette and reduced motion retain the haptic action', async ({ page, baseURL }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => {
+    window.imperativeRequests = [];
+    Object.defineProperty(navigator, 'vibrate', { configurable: true, value: (pattern: unknown) => { window.imperativeRequests.push(pattern); return true; } });
+  });
   await page.goto(baseURL!);
   const target = page.getByRole('button', { name: /selection/i });
   expect(await target.evaluate(el => getComputedStyle(el).transitionDuration)).toBe('0s');
@@ -157,9 +181,30 @@ test('HIG palette and reduced motion retain the haptic action', async ({ page, b
   await expect(page.getByLabel('Feedback enabled', { exact: true })).toBeChecked();
   await target.click();
   await expect(page.locator('.status')).toContainText('Actions: 1');
+  expect(await page.evaluate(() => window.imperativeRequests.length)).toBe(1);
   await page.goto(new URL('docs/hig/', baseURL!).href);
   await expect(page.getByRole('heading', { level: 1, name: 'HIG integration' })).toBeVisible();
   await expect(page.getByRole('main')).toContainText('Physical iPhone/Android');
+});
+
+test('home and docs expose one main landmark and a keyboard skip link', async ({ page, baseURL, browserName }) => {
+  await page.goto(baseURL!);
+  await expect(page.getByRole('main')).toHaveCount(1);
+  await expect(page.getByRole('main')).toHaveAttribute('id', 'main-content');
+  await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+  const skip = page.getByRole('link', { name: 'Skip to content', exact: true });
+  await expect(skip).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#main-content')).toBeFocused();
+
+  await page.goto(new URL('docs/', baseURL!).href);
+  await expect(page.getByRole('main')).toHaveCount(1);
+  await expect(page.locator('#nd-page')).toHaveCount(1);
+  await expect(page.getByRole('main').locator('#main-content')).toHaveCount(1);
+  await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+  await expect(skip).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#main-content')).toBeFocused();
 });
 
 test('HIG install tabs: keyboard navigation, copy action and status', async ({ page, baseURL, browserName, context }) => {
@@ -188,8 +233,21 @@ test('HIG install tabs: keyboard navigation, copy action and status', async ({ p
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('yarn add @bloxwap/haptic');
   } else {
     // Clipboard permission differs per engine; either outcome must be announced and leave the command selectable.
-    await expect(status).toHaveText(/Command copied to clipboard\.|Could not copy\. Select the command to copy it manually\./);
+    await expect(status).toHaveText(/Command copied to clipboard\.|Could not copy automatically\. The command is selected; use your keyboard copy shortcut\./);
   }
+});
+
+test('clipboard failure focuses and selects the install command for keyboard copying', async ({ page, baseURL }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('denied')) } });
+  });
+  await page.goto(baseURL!);
+  const panel = page.getByRole('tabpanel');
+  await panel.getByRole('button', { name: 'Copy install command' }).click();
+  const command = panel.locator('code');
+  await expect(command).toBeFocused();
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('bun add @bloxwap/haptic');
+  await expect(page.locator('.package-install [role="status"]')).toHaveText('Could not copy automatically. The command is selected; use your keyboard copy shortcut.');
 });
 
 test('keyboard search and navigation reach a deep-linked docs page', async ({ page, baseURL, isMobile }) => {
@@ -215,6 +273,26 @@ test('keyboard search and navigation reach a deep-linked docs page', async ({ pa
   await expect(page.getByRole('button', { name: 'Focus original button' })).toBeFocused();
   await page.keyboard.press('Space');
   await expect(page.getByRole('button', { name: 'Count action' })).toBeFocused();
+});
+
+test('search exposes a 2px focus indicator and textual loading status', async ({ page, baseURL }) => {
+  let releaseSearch = () => {};
+  const pendingSearch = new Promise<void>(resolve => { releaseSearch = resolve; });
+  await page.route('**/search.json', async route => { await pendingSearch; await route.continue(); });
+  try {
+    await page.goto(new URL('docs/', baseURL!).href);
+    await page.getByRole('button', { name: /search/i }).first().click();
+    const input = page.getByRole('combobox');
+    await expect(input).toBeFocused();
+    await expect(page.locator('.search-header')).toHaveCSS('box-shadow', /2px/);
+    await input.fill('intensity');
+    await expect(page.locator('.search-status')).toHaveText('Searching…');
+    releaseSearch();
+    await expect(page.getByRole('option').first()).toBeVisible();
+    await expect(page.locator('.search-status')).toHaveText('');
+  } finally {
+    releaseSearch();
+  }
 });
 
 test('docs callouts and code controls use HIG presentation', async ({ page, baseURL, isMobile }) => {
@@ -270,18 +348,66 @@ test('docs navigation and code controls use shared cards, targets, and visible f
   expect(colors.actual).toBe(colors.expected);
   await expectMinimumTargets(page.locator('#nd-page button'), minimum);
   await expectMinimumTargets(page.locator('#nd-subnav a, #nd-subnav button'), minimum);
+  await expectMinimumTargets(page.locator('#nd-docs-layout header button'), minimum);
   const anchor = page.locator('.group\\/heading > button').first();
   await anchor.focus();
   await expect(anchor).toHaveCSS('opacity', '1');
   await expect(anchor).toHaveCSS('outline-style', 'solid');
   await expect(anchor).toHaveCSS('outline-width', '2px');
   if (isMobile) {
+    await page.locator('[data-toc-popover-trigger]').click();
+    await expectMinimumTargets(page.locator('[data-toc-popover-content] a'), minimum);
+    await page.locator('[data-toc-popover-trigger]').click();
     await page.getByRole('button', { name: 'Open Sidebar', exact: true }).first().click();
     await expect(page.getByRole('link', { name: 'API', exact: true }).first()).toBeVisible();
   } else {
     await expectMinimumTargets(page.locator('#nd-toc a'), minimum);
   }
-  await expectMinimumTargets(page.locator('#nd-sidebar a, #nd-sidebar button'), minimum);
+  await expectMinimumTargets(page.locator('#nd-sidebar a, #nd-sidebar button, #nd-sidebar-mobile a, #nd-sidebar-mobile button'), minimum);
+});
+
+test('mobile sidebar traps focus, handles nested search and Escape, and restores its opener on reopen', async ({ page, baseURL, isMobile }) => {
+  test.skip(!isMobile, 'mobile drawer behavior');
+  await page.goto(new URL('docs/', baseURL!).href);
+  const opener = page.getByRole('button', { name: 'Open Sidebar', exact: true });
+  await expect(opener).toHaveAttribute('aria-haspopup', 'dialog');
+  await opener.click();
+  const dialog = page.getByRole('dialog', { name: 'Documentation navigation', exact: true });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveAttribute('aria-modal', 'true');
+  await expect(page.locator('[data-layout-main]')).toHaveAttribute('inert', '');
+  await expect(page.locator('#nd-subnav')).toHaveAttribute('inert', '');
+  await expect(dialog.getByRole('button', { name: 'Close Sidebar', exact: true })).toBeFocused();
+
+  const controls = dialog.locator('a[href], button:not([disabled])');
+  const first = controls.first();
+  const last = controls.last();
+  await last.focus();
+  await page.keyboard.press('Tab');
+  await expect(first).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(last).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#nd-sidebar-mobile')).toBeHidden();
+  await expect(page.locator('#nd-sidebar-mobile')).toHaveAttribute('inert', '');
+  await expect(page.locator('[data-layout-main]')).not.toHaveAttribute('inert', '');
+  await expect(opener).toBeFocused();
+
+  await opener.click();
+  const closeButton = dialog.getByRole('button', { name: 'Close Sidebar', exact: true });
+  await expect(closeButton).toBeFocused();
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
+  const search = page.getByRole('dialog', { name: 'Search', exact: true });
+  await expect(search).toBeVisible();
+  await expect(search.getByRole('combobox')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(search).toBeHidden();
+  await expect(dialog).toBeVisible();
+  await expect(closeButton).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#nd-sidebar-mobile')).toBeHidden();
+  await expect(page.locator('#nd-sidebar-mobile')).toHaveAttribute('inert', '');
+  await expect(opener).toBeFocused();
 });
 
 test('install tabs and preset grid remain readable at 320px and 200% text', async ({ page, baseURL }) => {

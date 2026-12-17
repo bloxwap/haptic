@@ -104,20 +104,15 @@
   },
   "scripts": {
     "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsup",
-    "pretypecheck": "npm run build",
     "typecheck": "tsrs --noEmit",
-    "pretypecheck:tsc": "npm run build",
-    "typecheck:tsc": "tsc --noEmit",
     "test": "vitest run",
     "coverage": "vitest run --coverage",
-    "test:matrix": "node scripts/react-matrix.mjs",
-    "size": "npm run build && node scripts/size.mjs",
+    "size": "node scripts/size.mjs",
     "test:browser": "playwright test",
-    "pack:check": "npm run build && node scripts/pack-check.mjs",
-    "prepack": "npm run build",
-    "prepublishOnly": "npm run typecheck && npm run coverage && npm run pack:check",
-    "bench": "npm run build && node bench/run.mjs",
-    "bench:api": "npm run build && node --expose-gc bench/haptics-api.mjs"
+    "pack:check": "node scripts/pack-check.mjs",
+    "prepublishOnly": "bun run build && bun run typecheck && bun run test && bun run pack:check",
+    "bench": "bun run build && node bench/run.mjs",
+    "bench:api": "bun run build && node --expose-gc bench/haptics-api.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CheckIcon } from '@bloxwap/hig/react/brand';
 import { IconButton } from '@bloxwap/hig/react/button';
 import { Tabs } from '@bloxwap/hig/react/navigation';
@@ -22,6 +22,7 @@ export function InstallCommand() {
   useEffect(() => { setReady(true); }, []);
   const [selected, setSelected] = useState('bun');
   const [copyResult, setCopyResult] = useState<{ command: string; success: boolean } | null>(null);
+  const commandRef = useRef<HTMLElement>(null);
   const command = managers.find(manager => manager.name === selected)!.command;
   const result = copyResult?.command === command ? copyResult : null;
 
@@ -37,6 +38,7 @@ export function InstallCommand() {
       setCopyResult({ command: text, success: true });
     } catch {
       setCopyResult({ command: text, success: false });
+      commandRef.current?.focus();
     }
   }
 
@@ -51,7 +53,13 @@ export function InstallCommand() {
         disabled: !ready,
         content: <div className="install-command">
           <span className="install-prompt" aria-hidden="true">$</span>
-          <code>{manager.command}</code>
+          <code ref={manager.name === selected ? commandRef : undefined} tabIndex={0} onFocus={event => {
+            const range = document.createRange();
+            range.selectNodeContents(event.currentTarget);
+            const selection = window.getSelection();
+            selection?.removeAllRanges();
+            selection?.addRange(range);
+          }}>{manager.command}</code>
           <IconButton intent="ghost" label="Copy install command" disabled={!ready} title={result?.success ? 'Copied!' : 'Copy command'} onClick={() => copy(manager.command)}>
             {result?.success && manager.command === command ? <CheckIcon /> : <CopyIcon />}
           </IconButton>
@@ -59,7 +67,7 @@ export function InstallCommand() {
       }))}
     />
     <span role="status" className={result && !result.success ? 'install-feedback' : 'hig-sr-only'}>
-      {result ? result.success ? 'Command copied to clipboard.' : 'Could not copy. Select the command to copy it manually.' : ''}
+      {result ? result.success ? 'Command copied to clipboard.' : 'Could not copy automatically. The command is selected; use your keyboard copy shortcut.' : ''}
     </span>
     <p className="install-platforms">React 18+ · SSR-safe · ESM + CommonJS</p>
   </div>;
