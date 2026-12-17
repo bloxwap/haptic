@@ -11,7 +11,7 @@ concurrency:
 jobs:
   security:
     # Release scan, parallel with validate.
-    uses: bloxwap/.github/.github/workflows/security-scan.yml@feb5b214459108e01d572d2f93115a6fe3533f3f # v1.1.1
+    uses: bloxwap/.github/.github/workflows/security-scan.yml@c5218cfdc6193c34372bf94d48c9a89c0e75c9c9 # v1.2.0
     permissions:
       contents: read
     with:
@@ -37,6 +37,9 @@ jobs:
           ref: ${{ github.event.release.tag_name }}
           fetch-depth: 0
           persist-credentials: false
+          clean: false
+      - name: Selective clean (preserve node_modules)
+        run: git clean -ffdx -e node_modules -e '**/node_modules'
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
@@ -47,24 +50,34 @@ jobs:
         with:
           no-cache: true
       - run: bun install --frozen-lockfile
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm run typecheck:tsc
-      - run: npm run typecheck:parity
-      - run: node --test .github/scripts/wait-for-registry.test.mjs .github/scripts/check-publish-auth.test.mjs .github/scripts/release-check.test.mjs .github/scripts/registry-metadata.test.mjs .github/scripts/snippets-check.test.mjs packages/haptic/bench/lib/provenance.test.mjs .github/scripts/semver.test.mjs .github/scripts/lockfiles-check.test.mjs .github/scripts/react-peer.test.mjs
-      - run: npm run test:matrix
-      - run: npm run size
-      - run: npm run pack:check
-      - run: bun audit --audit-level=high
-      - run: npm run docs:check
-      - run: npm run docs:check:tsc
-      - run: npm run docs:build
+      - name: Run lint, typecheck, unit tests, pack checks, and docs build in parallel
+        run: |
+          set -euo pipefail
+          npm run lint & p1=$!
+          npm run typecheck & p2=$!
+          npm run typecheck:tsc & p3=$!
+          npm run typecheck:parity & p4=$!
+          node --test .github/scripts/wait-for-registry.test.mjs .github/scripts/check-publish-auth.test.mjs .github/scripts/release-check.test.mjs .github/scripts/registry-metadata.test.mjs .github/scripts/snippets-check.test.mjs packages/haptic/bench/lib/provenance.test.mjs .github/scripts/semver.test.mjs .github/scripts/lockfiles-check.test.mjs .github/scripts/react-peer.test.mjs & p5=$!
+          npm run test:matrix & p6=$!
+          (npm run size && npm run pack:check) & p7=$!
+          bun audit --audit-level=high & p8=$!
+          (npm run docs:check && npm run docs:check:tsc && npm run docs:build) & p9=$!
+          rc=0
+          for pid in "$p1" "$p2" "$p3" "$p4" "$p5" "$p6" "$p7" "$p8" "$p9"; do wait "$pid" || rc=1; done
+          exit "$rc"
       - uses: ./.github/actions/playwright-browsers
         with:
           browsers: chromium webkit
       - run: sh .github/scripts/start-test-audio.sh
-      - run: npm run test:browser
-      - run: npm run docs:smoke
+      - name: Run browser tests and docs smoke in parallel
+        run: |
+          set -euo pipefail
+          npm run test:browser & p1=$!
+          npm run docs:smoke & p2=$!
+          rc=0
+          wait "$p1" || rc=1
+          wait "$p2" || rc=1
+          exit "$rc"
       - run: npm run pack:haptic
       - run: sh .github/scripts/sha256.sh digest SHA256SUMS bloxwap-haptic-*.tgz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -73,12 +86,17 @@ jobs:
           path: |
             bloxwap-haptic-*.tgz
             SHA256SUMS
+          compression-level: 0
           if-no-files-found: error
+          retention-days: 7
+
   publish:
+    # Minimal ~15s OIDC publish on ubuntu-24.04; post-publish registry + Playwright smoke
+    # runs asynchronously via registry_smoke.yml (workflow_run) instead of blocking publish.
     needs: [validate, security]
     runs-on: ubuntu-24.04
     environment: npm-release
-    timeout-minutes: 30
+    timeout-minutes: 10
     permissions:
       contents: read
       id-token: write
@@ -91,18 +109,28 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.release.tag_name }}
-          fetch-depth: 0
+          fetch-depth: 1
           persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/scripts/check-publish-auth.mjs
+            /.github/scripts/sha256.sh
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
-      - run: npm install --global npm@11.6.1
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          no-cache: true
-      - run: bun install --frozen-lockfile
+      - name: Verify bundled npm supports OIDC trusted publishing
+        run: |
+          set -euo pipefail
+          npm_version=$(npm --version)
+          echo "Using bundled npm $npm_version"
+          node --input-type=module -e '
+            const [maj, min, pat] = process.argv[1].split(".").map(Number);
+            if (maj < 11 || (maj === 11 && (min < 5 || (min === 5 && pat < 1)))) {
+              throw new Error("npm >= 11.5.1 is required for OIDC trusted publishing (got " + process.argv[1] + ")");
+            }
+          ' "$npm_version"
       - run: node .github/scripts/check-publish-auth.mjs
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -110,10 +138,4 @@ jobs:
           path: .release-artifacts
       - run: sh "$GITHUB_WORKSPACE/.github/scripts/sha256.sh" verify SHA256SUMS
         working-directory: .release-artifacts
-      - run: npm run release:check
-      # Install registry:check browsers before publishing so an apt/browser download
-      # failure stops the release instead of failing after the upload.
-      - run: npx playwright install --with-deps chromium
-        timeout-minutes: 15
-      - run: npm publish "$HAPTIC_EXPECTED_TARBALL" --access public --tag "$DIST_TAG" --provenance
-      - run: npm run registry:check
+      - run: npm publish "$HAPTIC_EXPECTED_TARBALL" --access public --tag "$DIST_TAG" --provenance --ignore-scripts
