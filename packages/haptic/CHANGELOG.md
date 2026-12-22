@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.1 — 2026-12-22
+
+Security hardening, dependency updates, and release pipeline fixes.
+
+- Harden prototype-chain lookups in `@bloxwap/haptic/feedback`, `@bloxwap/haptic/native`, and per-cue lane maps, and prevent `style={{ position: 'static' }}` from breaking the `<Haptic>` overlay containing block.
+- Replace dynamic JavaScript evaluation (`new Function`) of `bun.lock` in `.github/scripts/hig-check.mjs` with a hardened JSONC parser (`parseJsonc`) and add regression unit tests.
+- Harden `.github/workflows/publish_npm.yml` (clean checkout with no preserved PR `node_modules`, pinned Bun `1.4.4`, immutable commit SHA and out-of-band tarball SHA-256 verification between `validate` and `publish`, restored library unit-test coverage in `validate`, and fixed `publish` sparse-checkout including `packages/haptic/package.json`) and add `SECURITY.md`.
+- Update dependencies across the workspace (`jsdom` 31.3.0 / `parse5` >=8.1.1, `next` 16.5.3 / `semver` >=7.8.6, `vite`, `vitest`, `@playwright/test`, `tailwindcss`, `fumadocs`, `@bloxwap/font`, and type definitions) to resolve all OSV and `bun audit` advisories.
+
+Physical-device and VoiceOver certification remains pending in issue #9; automated checks do not establish tactile output.
+
 ## 0.6.0 — 2026-12-08
 
 Performance optimization release driven by the `npm run bench` and `bench:api` suites. Benchmark numbers are simulated-browser and stubbed-native JS dispatch measurements, not physical-device results.

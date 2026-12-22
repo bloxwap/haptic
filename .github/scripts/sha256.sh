@@ -24,16 +24,16 @@ case $cmd in
       fi
     done
     if command -v sha256sum >/dev/null 2>&1; then
-      sha256sum "$@" > "$out"
+      sha256sum -- "$@" > "$out"
     else
-      shasum -a 256 "$@" > "$out"
+      shasum -a 256 -- "$@" > "$out"
     fi
     ;;
   verify)
     if command -v sha256sum >/dev/null 2>&1; then
-      sha256sum -c "${1:?}"
+      sha256sum -c -- "${1:?}"
     else
-      shasum -a 256 -c "${1:?}"
+      shasum -a 256 -c -- "${1:?}"
     fi
     ;;
   *)

@@ -402,7 +402,9 @@ export function HapticTarget({
   if (style) {
     if (style !== state.prevStyle) {
       state.prevStyle = style;
-      state.mergedStyle = { ...WRAPPER_STYLE, ...style };
+      state.mergedStyle = style.position === 'static'
+        ? { ...WRAPPER_STYLE, ...style, position: 'relative' }
+        : { ...WRAPPER_STYLE, ...style };
     }
     wrapperStyle = state.mergedStyle!;
   }

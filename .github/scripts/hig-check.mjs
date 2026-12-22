@@ -1,10 +1,11 @@
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import assert from 'node:assert/strict';
+import { parseJsonc } from './lockfiles-check.mjs';
 
 const version = '0.2.0';
 const name = '@bloxwap/hig';
 const docs = JSON.parse(readFileSync('apps/docs/package.json', 'utf8'));
-const bunLock = new Function(`return (${readFileSync('bun.lock', 'utf8')})`)();
+const bunLock = parseJsonc(readFileSync('bun.lock', 'utf8'));
 assert.equal(docs.dependencies[name], version, `${name} must use the coordinated registry version`);
 const installed = JSON.parse(readFileSync(`node_modules/${name}/package.json`, 'utf8'));
 const entry = bunLock.packages[name];

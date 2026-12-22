@@ -21,14 +21,54 @@ export function parseJsonc(text) {
       continue;
     }
     if (character === '/' && text[index + 1] === '/') {
-      while (index < text.length && text[index] !== '\n') index += 1;
-      out += '\n';
+      index += 2;
+      while (
+        index < text.length
+        && text[index] !== '\n'
+        && text[index] !== '\r'
+        && text[index] !== '\u2028'
+        && text[index] !== '\u2029'
+      ) {
+        index += 1;
+      }
+      if (index < text.length) {
+        const terminator = text[index];
+        // Preserve U+2028/U+2029 outside strings so JSON.parse rejects non-JSONC JS line terminators.
+        out += terminator === '\u2028' || terminator === '\u2029' ? terminator : '\n';
+        if (terminator === '\r' && text[index + 1] === '\n') index += 1;
+      }
       continue;
     }
-    if (character === ',' && /^\s*[}\]]/.test(text.slice(index + 1))) continue;
+    if (character === '/' && text[index + 1] === '*') {
+      const end = text.indexOf('*/', index + 2);
+      if (end === -1) throw new SyntaxError('Unterminated block comment in JSONC.');
+      out += ' ';
+      index = end + 1;
+      continue;
+    }
     out += character;
   }
-  return JSON.parse(out);
+  let cleaned = '';
+  quoted = false;
+  escape = false;
+  for (let index = 0; index < out.length; index += 1) {
+    const character = out[index];
+    if (quoted) {
+      cleaned += character;
+      if (escape) escape = false;
+      else if (character === '\\') escape = true;
+      else if (character === '"') quoted = false;
+      continue;
+    }
+    if (character === '"') {
+      quoted = true;
+      cleaned += character;
+      continue;
+    }
+    if (character === ',' && /^\s*[}\]]/.test(out.slice(index + 1))) continue;
+    cleaned += character;
+  }
+  return JSON.parse(cleaned);
 }
 
 function add(versions, name, version) {

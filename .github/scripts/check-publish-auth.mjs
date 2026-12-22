@@ -2,7 +2,6 @@
 // Never print or persist credentials.
 import { readFile } from 'node:fs/promises';
 
-const { name } = JSON.parse(await readFile(new URL('../../packages/haptic/package.json', import.meta.url), 'utf8'));
 const token = process.env.NODE_AUTH_TOKEN || process.env.NPM_TOKEN;
 if (typeof token !== 'string' || !token) {
   if (process.env.ACTIONS_ID_TOKEN_REQUEST_URL && process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN) {
@@ -13,6 +12,8 @@ if (typeof token !== 'string' || !token) {
     'NPM_TOKEN is missing. The org-level NPM_TOKEN secret must be available to this repository with permission to publish this package.',
   );
 }
+
+const { name } = JSON.parse(await readFile(new URL('../../packages/haptic/package.json', import.meta.url), 'utf8'));
 
 const whoami = await fetch('https://registry.npmjs.org/-/whoami', {
   headers: { Authorization: `Bearer ${token}` },

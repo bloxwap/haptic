@@ -8,7 +8,11 @@ const tag = process.env.RELEASE_TAG;
 assert.match(tag ?? '', /^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/, 'Set RELEASE_TAG to the exact version tag.');
 assert.equal(tag, `v${manifest.version}`, 'Tag/package version mismatch.');
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
-assert.equal(git('rev-parse', `${tag}^{commit}`), git('rev-parse', 'HEAD'), 'Checkout must point at the exact release tag.');
+const headSha = git('rev-parse', 'HEAD');
+if (process.env.GITHUB_SHA) {
+  assert.equal(headSha, process.env.GITHUB_SHA, 'Checkout HEAD must match immutable GITHUB_SHA.');
+}
+assert.equal(git('rev-parse', `refs/tags/${tag}^{commit}`), headSha, 'Checkout must point at the exact release tag.');
 git('merge-base', '--is-ancestor', 'HEAD', 'origin/main');
 assert.equal(git('status', '--porcelain'), '', 'Release source must be clean.');
 assert.equal(manifest.name, '@bloxwap/haptic');
@@ -46,5 +50,7 @@ assertBuildManifests(testedManifest, manifest, JSON.parse(git('show', `${verifie
 const response = await fetch(`https://registry.npmjs.org/@bloxwap%2Fhaptic/${encodeURIComponent(manifest.version)}`, { signal: AbortSignal.timeout(30000) });
 assert.equal(response.status, 404, response.ok ? 'This immutable version is already published; run registry:check, do not republish.' : `Unexpected registry response: ${response.status}`);
 const distTag = manifest.version.includes('-') ? 'next' : 'latest';
-if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `version=${manifest.version}\ndist_tag=${distTag}\n`);
-console.log(`Release source ${tag} verified; device certification ${devices.status}; ${manifest.name}@${manifest.version} will use ${distTag}.`);
+if (process.env.GITHUB_OUTPUT) {
+  appendFileSync(process.env.GITHUB_OUTPUT, `version=${manifest.version}\ndist_tag=${distTag}\ncommit_sha=${headSha}\n`);
+}
+console.log(`Release source ${tag} (${headSha}) verified; device certification ${devices.status}; ${manifest.name}@${manifest.version} will use ${distTag}.`);

@@ -37,5 +37,17 @@ test('verification covers export routing, packaging and build tooling while allo
   for (const key of ['overrides', 'scripts', 'engines']) {
     assert.throws(() => assertBuildManifests(library, library, root, { ...root, [key]: null }), new RegExp(key));
   }
-  for (const path of ['packages/haptic/tsup.config.ts', 'bun.lock', '.github/workflows/publish_npm.yml']) assert.ok(verifiedBuildPaths.includes(path));
+  for (const path of ['packages/haptic/tsup.config.ts', 'bun.lock', '.github/workflows/publish_npm.yml', '.github/scripts']) assert.ok(verifiedBuildPaths.includes(path));
+});
+
+test('publish_npm.yml enforces clean checkout, pinned bun, immutable commit SHA, and complete sparse-checkout', () => {
+  const workflow = readFileSync('.github/workflows/publish_npm.yml', 'utf8');
+  assert.doesNotMatch(workflow, /clean:\s*false/);
+  assert.doesNotMatch(workflow, /-e\s+node_modules/);
+  assert.match(workflow, /bun-version:\s*['"]1\.4\.4['"]/);
+  assert.match(workflow, /ref:\s*\$\{\{\s*github\.sha\s*\}\}/);
+  assert.match(workflow, /ref:\s*\$\{\{\s*needs\.validate\.outputs\.commit_sha\s*\}\}/);
+  assert.doesNotMatch(workflow, /ref:\s*\$\{\{\s*github\.event\.release\.tag_name\s*\}\}/);
+  assert.match(workflow, /\/packages\/haptic\/package\.json/);
+  assert.match(workflow, /bun run coverage/);
 });

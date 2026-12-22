@@ -95,3 +95,23 @@ it('disposes without waiting for a hung cancellation and makes every lifecycle m
   await adapter.play({ ...event, intent: 'cancel' }, preferences); await adapter.dispose();
   expect(backend.cancel).not.toHaveBeenCalled(); expect(backend.dispose).toHaveBeenCalledOnce();
 });
+
+it('ignores prototype-chain intents and impacts safely', async () => {
+  const { backend, adapter } = setup();
+  await adapter.play({ ...event, intent: 'toString' as unknown as FeedbackEvent['intent'] }, preferences);
+  await adapter.play({ ...event, intent: '__proto__' as unknown as FeedbackEvent['intent'] }, preferences);
+  expect(backend.trigger).not.toHaveBeenCalled();
+
+  const facade = {
+    ImpactFeedbackStyle: { Light: 'L', Medium: 'M', Heavy: 'H' },
+    NotificationFeedbackType: { Success: 'S', Warning: 'W', Error: 'E' },
+    selectionAsync: vi.fn().mockResolvedValue(undefined),
+    impactAsync: vi.fn().mockResolvedValue(undefined),
+    notificationAsync: vi.fn().mockResolvedValue(undefined),
+  };
+  const nativeAdapter = createNativeHapticAdapter(facade, { available: true, mechanism: 'native-haptics', observed: false });
+  await nativeAdapter.play({ ...event, impact: 'toString' as unknown as FeedbackEvent['impact'] }, preferences);
+  expect(facade.selectionAsync).not.toHaveBeenCalled();
+  expect(facade.impactAsync).not.toHaveBeenCalled();
+  expect(facade.notificationAsync).not.toHaveBeenCalled();
+});

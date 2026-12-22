@@ -27,7 +27,7 @@ export interface ExpoHapticsModule {
 export function createExpoHapticBackend(haptics: ExpoHapticsModule, os: string = Platform.OS): NativeHapticBackend {
   const { AndroidHaptics: android, performAndroidHapticsAsync: perform } = haptics;
   if (os === 'android' && android && perform) {
-    const map = {
+    const map: Record<HapticKind, unknown> = Object.assign(Object.create(null), {
       selection: android.Segment_Tick,
       light: android.Virtual_Key,
       medium: android.Context_Click,
@@ -35,13 +35,13 @@ export function createExpoHapticBackend(haptics: ExpoHapticsModule, os: string =
       success: android.Confirm,
       warning: android.Reject,
       error: android.Reject,
-    };
+    });
     const run = (kind: HapticKind) => perform(map[kind] as never);
     return { selection: () => perform(map.selection as never), impact: run, notification: run };
   }
   const { ImpactFeedbackStyle: I, NotificationFeedbackType: N } = haptics;
-  const impact = { light: I.Light, medium: I.Medium, heavy: I.Heavy };
-  const notification = { success: N.Success, warning: N.Warning, error: N.Error };
+  const impact: Record<'light' | 'medium' | 'heavy', unknown> = Object.assign(Object.create(null), { light: I.Light, medium: I.Medium, heavy: I.Heavy });
+  const notification: Record<'success' | 'warning' | 'error', unknown> = Object.assign(Object.create(null), { success: N.Success, warning: N.Warning, error: N.Error });
   return {
     selection: () => haptics.selectionAsync(),
     impact: style => haptics.impactAsync(impact[style] as never),

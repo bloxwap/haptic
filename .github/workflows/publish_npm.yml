@@ -3,8 +3,7 @@ name: Publish npm
 on:
   release:
     types: [published]
-permissions:
-  contents: read
+permissions: {}
 concurrency:
   group: publish-npm
   cancel-in-progress: false
@@ -24,9 +23,13 @@ jobs:
   validate:
     runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 25
+    permissions:
+      contents: read
     outputs:
       version: ${{ steps.release.outputs.version }}
       dist_tag: ${{ steps.release.outputs.dist_tag }}
+      commit_sha: ${{ steps.release.outputs.commit_sha }}
+      tarball_sha256: ${{ steps.pack.outputs.sha256 }}
     env:
       RELEASE_TAG: ${{ github.event.release.tag_name }}
       NEXT_PUBLIC_BASE_PATH: /haptic
@@ -34,12 +37,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
+          fetch-tags: true
           persist-credentials: false
-          clean: false
-      - name: Selective clean (preserve node_modules)
-        run: git clean -ffdx -e node_modules -e '**/node_modules'
+          clean: true
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
@@ -48,20 +50,22 @@ jobs:
         id: release
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
+          bun-version: '1.4.4'
           no-cache: true
       - run: bun install --frozen-lockfile
-      - run: npm run build
-      - name: Run lint, typecheck, unit tests, pack checks, and docs build in parallel
+      - run: bun run build
+      - name: Run lint, typecheck, unit tests, coverage, pack checks, and docs build in parallel
         run: |
           set -euo pipefail
-          npm run lint & p1=$!
-          npm run typecheck & p2=$!
+          bun run lint & p1=$!
+          bun run typecheck & p2=$!
           node --test .github/scripts/wait-for-registry.test.mjs .github/scripts/check-publish-auth.test.mjs .github/scripts/release-check.test.mjs .github/scripts/registry-metadata.test.mjs .github/scripts/snippets-check.test.mjs packages/haptic/bench/lib/provenance.test.mjs .github/scripts/semver.test.mjs .github/scripts/lockfiles-check.test.mjs .github/scripts/react-peer.test.mjs & p3=$!
-          (npm run size && npm run pack:check) & p4=$!
-          bun audit --audit-level=high & p5=$!
-          (npm run docs:build && npm run docs:check) & p6=$!
+          bun run coverage & p4=$!
+          (bun run size && bun run pack:check) & p5=$!
+          bun audit --audit-level=high & p6=$!
+          (bun run docs:build && bun run docs:check) & p7=$!
           rc=0
-          for pid in "$p1" "$p2" "$p3" "$p4" "$p5" "$p6"; do wait "$pid" || rc=1; done
+          for pid in "$p1" "$p2" "$p3" "$p4" "$p5" "$p6" "$p7"; do wait "$pid" || rc=1; done
           exit "$rc"
       - uses: ./.github/actions/playwright-browsers
         with:
@@ -70,27 +74,43 @@ jobs:
       - name: Run browser tests and docs smoke in parallel
         run: |
           set -euo pipefail
-          npm run test:browser & p1=$!
-          npm run docs:smoke & p2=$!
+          bun run test:browser & p1=$!
+          bun run docs:smoke & p2=$!
           rc=0
           wait "$p1" || rc=1
           wait "$p2" || rc=1
           exit "$rc"
-      - run: npm run pack:haptic
-      - run: sh .github/scripts/sha256.sh digest SHA256SUMS bloxwap-haptic-*.tgz
+      - name: Pack tarball and record SHA-256
+        id: pack
+        env:
+          EXPECTED_TARBALL: bloxwap-haptic-${{ steps.release.outputs.version }}.tgz
+        run: |
+          set -euo pipefail
+          npm run pack:haptic
+          test -f "$EXPECTED_TARBALL"
+          sh .github/scripts/sha256.sh digest SHA256SUMS "$EXPECTED_TARBALL"
+          sha256=$(awk '{print $1}' SHA256SUMS)
+          case "$sha256" in
+            *[!0-9a-f]*|'') echo "Invalid SHA-256 digest: $sha256" >&2; exit 1 ;;
+          esac
+          if [ "${#sha256}" -ne 64 ]; then
+            echo "Invalid SHA-256 length: $sha256" >&2
+            exit 1
+          fi
+          printf 'sha256=%s\n' "$sha256" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: npm-package
           path: |
-            bloxwap-haptic-*.tgz
+            bloxwap-haptic-${{ steps.release.outputs.version }}.tgz
             SHA256SUMS
           compression-level: 0
           if-no-files-found: error
           retention-days: 7
 
   publish:
-    # Minimal ~15s OIDC publish on ubuntu-24.04; post-publish registry + Playwright smoke
-    # runs asynchronously via registry_smoke.yml (workflow_run) instead of blocking publish.
+    # Minimal OIDC publish on GitHub-hosted ubuntu-24.04 using immutable commit SHA and
+    # out-of-band SHA-256 digest from validate.
     needs: [validate, security]
     runs-on: ubuntu-24.04
     environment: npm-release
@@ -103,16 +123,18 @@ jobs:
       HAPTIC_REGISTRY_VERSION: ${{ needs.validate.outputs.version }}
       DIST_TAG: ${{ needs.validate.outputs.dist_tag }}
       HAPTIC_EXPECTED_TARBALL: .release-artifacts/bloxwap-haptic-${{ needs.validate.outputs.version }}.tgz
+      EXPECTED_TARBALL_SHA256: ${{ needs.validate.outputs.tarball_sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ needs.validate.outputs.commit_sha }}
           fetch-depth: 1
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /.github/scripts/check-publish-auth.mjs
             /.github/scripts/sha256.sh
+            /packages/haptic/package.json
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
@@ -134,6 +156,15 @@ jobs:
         with:
           name: npm-package
           path: .release-artifacts
-      - run: sh "$GITHUB_WORKSPACE/.github/scripts/sha256.sh" verify SHA256SUMS
+      - name: Verify tarball SHA-256 against validate output and SHA256SUMS
         working-directory: .release-artifacts
+        run: |
+          set -euo pipefail
+          sh "$GITHUB_WORKSPACE/.github/scripts/sha256.sh" verify SHA256SUMS
+          tarball_file=$(basename "$HAPTIC_EXPECTED_TARBALL")
+          actual=$(sha256sum -- "$tarball_file" | awk '{print $1}')
+          if [ -z "$EXPECTED_TARBALL_SHA256" ] || [ "$actual" != "$EXPECTED_TARBALL_SHA256" ]; then
+            echo "Tarball SHA-256 mismatch: expected=$EXPECTED_TARBALL_SHA256 actual=$actual" >&2
+            exit 1
+          fi
       - run: npm publish "$HAPTIC_EXPECTED_TARBALL" --access public --tag "$DIST_TAG" --provenance --ignore-scripts
