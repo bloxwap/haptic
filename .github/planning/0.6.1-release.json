@@ -1,0 +1,9 @@
+{
+  "versions": [
+    "0.6.1"
+  ],
+  "implementationCommit": "b251a2f6648078601a6bdde2b624932bf5a817dc",
+  "decidedAt": "2026-12-22T18:02:00Z",
+  "deviceCertification": "pending",
+  "reason": "The maintainer requested a full security audit, package updates, PR merge, and new release across all Bloxwap services. This scoped decision covers the 0.6.1 security hardening, dependency updates (resolving GHSA-wp8c-jm64-5g84 in parse5 and GHSA-rfgr-cjwv-66j6 in semver), and publish_npm.yml fixes merged in #90 at commit b251a2f6648078601a6bdde2b624932bf5a817dc. Automated validation covers the React 18/19 matrix at 100% coverage, browser interactions, documentation build and smoke checks, package metadata, and packed native Metro consumers. No physical-device observations were recorded. Physical-device and VoiceOver certification remains pending in #9 and is disclosed; this decision does not certify hardware or apply to later versions."
+}
