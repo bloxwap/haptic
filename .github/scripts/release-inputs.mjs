@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 export const verifiedBuildPaths = [
   'packages/haptic/src', 'packages/haptic/tsup.config.ts', 'packages/haptic/tsconfig.json',
   'packages/haptic/scripts', 'bun.lock', '.npmrc', 'packages/haptic/.npmrc',
-  '.github/workflows/publish_npm.yml',
+  '.github/workflows/publish_npm.yml', '.github/scripts',
 ];
 export function assertBuildManifests(tested, current, testedRoot, currentRoot) {
   const packageKeys = ['type', 'main', 'module', 'types', 'react-native', 'exports', 'files', 'sideEffects', 'dependencies', 'devDependencies', 'peerDependencies', 'peerDependenciesMeta', 'optionalDependencies', 'scripts', 'engines', 'publishConfig'];

@@ -36,7 +36,7 @@ npx expo install expo-haptics
 
 ## Release status
 
-Current release: `@bloxwap/haptic` `0.6.0` on [npm](https://www.npmjs.com/package/@bloxwap/haptic) (see the [changelog](packages/haptic/CHANGELOG.md)). The library is pre-1.0 (`0.x`), so minor releases may include breaking changes.
+Current release: `@bloxwap/haptic` `0.6.1` on [npm](https://www.npmjs.com/package/@bloxwap/haptic) (see the [changelog](packages/haptic/CHANGELOG.md)). The library is pre-1.0 (`0.x`), so minor releases may include breaking changes.
 
 Physical-device (iPhone, Android, and iPadOS) and VoiceOver certification remains pending in [issue #9](https://github.com/bloxwap/haptic/issues/9). Automated checks establish browser interactions and API calls, not tactile output.
 

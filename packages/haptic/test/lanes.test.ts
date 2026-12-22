@@ -118,3 +118,24 @@ it('keeps the watchdog armed when one lane settles while another remains pending
   await flush();
   expect(vi.getTimerCount()).toBe(0);
 });
+
+it('isolates lane state from Object.prototype pollution during sweep and reset', async () => {
+  const polluted = '__haptic_polluted__';
+  const sentinel = { token: 99, deadline: 0, trailing: true };
+  Object.defineProperty(Object.prototype, polluted, { value: sentinel, configurable: true, enumerable: true, writable: true });
+  const sel = deferred();
+  const call = vi.fn(() => sel.promise);
+  try {
+    const lanes = createHapticLanes(() => backend(call));
+    lanes.fire('selection');
+    await flush();
+    await vi.advanceTimersByTimeAsync(1000);
+    const restore = lanes.install(null);
+    restore();
+  } finally {
+    delete (Object.prototype as Record<string, unknown>)[polluted];
+  }
+  expect(call).toHaveBeenCalledOnce();
+  expect(sentinel.token).toBe(99);
+  expect(sentinel.trailing).toBe(true);
+});

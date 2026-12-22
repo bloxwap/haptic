@@ -10,7 +10,8 @@ else
 fi
 
 mkdir -p "$tmpdir"
-report=$tmpdir/core-audio.txt
+report=$(mktemp "$tmpdir/core-audio.XXXXXX")
+trap 'rm -f "$report"' EXIT
 
 os=$(uname -s)
 if [ "$os" != Darwin ]; then

@@ -42,7 +42,9 @@ export function createHapticAdapter(backend: HapticBackend) {
       if (disposed) return RESOLVED;
       if (event.intent === 'cancel') return attempt(() => backend.cancel());
       if (background || !backend.capability.available || !preferences.haptics || event.cancelled || event.disabled || event.busy || event.suppressed) return RESOLVED;
-      const cue = semanticHaptics[event.intent];
+      const cue = Object.prototype.hasOwnProperty.call(semanticHaptics, event.intent)
+        ? semanticHaptics[event.intent]
+        : null;
       return cue ? attempt(() => backend.trigger(event.impact ?? cue)) : RESOLVED;
     },
     cancel(): Promise<void> {
@@ -74,7 +76,7 @@ export function createNativeHapticAdapter<Impact, Notification>(haptics: {
   // A mapped type, not a switch: adding a SemanticHaptic member fails the type check until it is mapped here.
   const { Light, Medium, Heavy } = haptics.ImpactFeedbackStyle;
   const { Success, Warning, Error } = haptics.NotificationFeedbackType;
-  const cues: { [Cue in SemanticHaptic]: () => Promise<void> } = {
+  const cues: { [Cue in SemanticHaptic]: () => Promise<void> } = Object.assign(Object.create(null), {
     selection: () => haptics.selectionAsync(),
     light: () => haptics.impactAsync(Light),
     medium: () => haptics.impactAsync(Medium),
@@ -82,7 +84,7 @@ export function createNativeHapticAdapter<Impact, Notification>(haptics: {
     success: () => haptics.notificationAsync(Success),
     warning: () => haptics.notificationAsync(Warning),
     error: () => haptics.notificationAsync(Error),
-  };
+  });
   return createHapticAdapter({
     capability,
     trigger: cue => cues[cue](),

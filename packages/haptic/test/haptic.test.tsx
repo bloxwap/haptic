@@ -127,6 +127,9 @@ describe('vibration target', () => {
     view.rerender(<div onClick={parent}><Haptic className="grid" style={sameStyle}><button ref={ref} aria-label="Save" onClick={action}>Save</button></Haptic></div>);
     view.rerender(<div onClick={parent}><Haptic className="grid" style={sameStyle}><button ref={ref} aria-label="Save" onClick={action}>Save</button></Haptic></div>);
     expect(host.parentElement!.style.display).toBe('grid');
+    // Static positioning cannot break the overlay's containing block.
+    view.rerender(<div onClick={parent}><Haptic className="grid" style={{ position: 'static', width: '100%' }}><button ref={ref} aria-label="Save" onClick={action}>Save</button></Haptic></div>);
+    expect(host.parentElement!.style.position).toBe('relative');
   });
 
   it.each(['success', 'warning', 'error', 'light', 'medium', 'heavy', 'soft', 'rigid', 'selection', 'nudge', 'buzz'] as const)('vibrates the %s preset directly without BrowserFeedback', feedback => {

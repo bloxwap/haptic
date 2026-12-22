@@ -19,6 +19,7 @@ runs:
         # Pass browser names through the environment and an allow-list so GitHub
         # context interpolation cannot inject shell into this step.
         allowed='chromium chromium-headless-shell firefox webkit chrome msedge ffmpeg'
+        set -f
         set --
         for name in $PLAYWRIGHT_BROWSERS; do
           case " $allowed " in
@@ -26,10 +27,11 @@ runs:
             *) echo "Unsupported Playwright browser: $name" >&2; exit 1 ;;
           esac
         done
+        set +f
         if [ "$#" -eq 0 ]; then
           echo "No Playwright browsers requested" >&2
           exit 1
         fi
-        npx playwright install "$@"
+        npx --no-install playwright install "$@"
     - shell: sh
       run: xattr -cr "$HOME/Library/Caches/ms-playwright" || true
