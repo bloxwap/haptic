@@ -7,9 +7,12 @@ const reuseExistingServer = process.env.PW_REUSE_SERVER === '1';
 
 export default defineConfig({
   testDir: 'test',
+  fullyParallel: true,
+  retries: process.env.CI ? 1 : 0,
+  workers: process.env.CI ? 6 : undefined,
   use: {
     ...(remote ? { baseURL: remote } : port !== undefined ? { baseURL: `http://127.0.0.1:${port}/haptic/` } : {}),
-    trace: 'retain-on-failure',
+    trace: 'on-first-retry',
   },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },

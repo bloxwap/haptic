@@ -9,16 +9,15 @@ concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  changes:
+  verify:
+    # Skip irrelevant PRs while preserving the required check name.
     # Security: never run fork PR code on the self-hosted runner.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, macOS, ARM64]
-    timeout-minutes: 5
+    timeout-minutes: 20
     permissions:
       contents: read
       pull-requests: read
-    outputs:
-      code: ${{ github.event_name != 'pull_request' && 'true' || (steps.filter.outputs.code == 'true' || steps.filter.outputs.checked_docs == 'true') && 'true' || 'false' }}
     steps:
       # Only filter PRs; main pushes and manual runs keep all existing checks.
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
@@ -44,31 +43,31 @@ jobs:
               - 'packages/haptic/LICENSE'
               - 'apps/docs/**/*.md'
               - 'apps/docs/**/*.mdx'
-  verify:
-    needs: changes
-    # Skip irrelevant PRs while preserving the required check name.
-    # Security: never run fork PR code on the self-hosted runner.
-    if: needs.changes.outputs.code == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-    runs-on: [self-hosted, macOS, ARM64]
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name != 'pull_request' || steps.filter.outputs.code == 'true' || steps.filter.outputs.checked_docs == 'true'
         with:
           persist-credentials: false
           clean: true
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: github.event_name != 'pull_request' || steps.filter.outputs.code == 'true' || steps.filter.outputs.checked_docs == 'true'
         with:
           node-version: '24'
           package-manager-cache: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: github.event_name != 'pull_request' || steps.filter.outputs.code == 'true' || steps.filter.outputs.checked_docs == 'true'
         with:
           bun-version: '1.4.4'
           no-cache: true
       - run: bun install --frozen-lockfile
+        if: github.event_name != 'pull_request' || steps.filter.outputs.code == 'true' || steps.filter.outputs.checked_docs == 'true'
       - run: bun run build
-      - name: Run lint, typecheck, unit tests, coverage, size, pack, and audit in parallel
+        if: github.event_name != 'pull_request' || steps.filter.outputs.code == 'true' || steps.filter.outputs.checked_docs == 'true'
+      - uses: ./.github/actions/playwright-browsers
+        if: github.event_name != 'pull_request' || steps.filter.outputs.code == 'true' || steps.filter.outputs.checked_docs == 'true'
+        with:
+          browsers: chromium webkit
+      - name: Run lint, typecheck, unit tests, coverage, size, pack, audit, and browser tests in parallel
+        if: github.event_name != 'pull_request' || steps.filter.outputs.code == 'true' || steps.filter.outputs.checked_docs == 'true'
         run: |
           set -euo pipefail
           bun run lint & p1=$!
@@ -77,14 +76,10 @@ jobs:
           bun run coverage & p4=$!
           (bun run size && bun run pack:check) & p5=$!
           bun audit --audit-level=high & p6=$!
+          (sh .github/scripts/start-test-audio.sh && bun run test:browser) & p7=$!
           rc=0
-          for pid in "$p1" "$p2" "$p3" "$p4" "$p5" "$p6"; do wait "$pid" || rc=1; done
+          for pid in "$p1" "$p2" "$p3" "$p4" "$p5" "$p6" "$p7"; do wait "$pid" || rc=1; done
           exit "$rc"
-      - uses: ./.github/actions/playwright-browsers
-        with:
-          browsers: chromium webkit
-      - run: sh .github/scripts/start-test-audio.sh
-      - run: bun run test:browser
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:

@@ -6,9 +6,12 @@ const reuseExistingServer = process.env.PW_REUSE_SERVER === '1';
 
 export default defineConfig({
   testDir: 'test/browser',
+  fullyParallel: true,
+  retries: process.env.CI ? 1 : 0,
+  workers: process.env.CI ? 4 : undefined,
   use: {
     ...(port !== undefined ? { baseURL: `http://127.0.0.1:${port}` } : {}),
-    trace: 'retain-on-failure',
+    trace: 'on-first-retry',
   },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },

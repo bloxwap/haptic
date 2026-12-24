@@ -32,6 +32,11 @@ runs:
           echo "No Playwright browsers requested" >&2
           exit 1
         fi
-        npx --no-install playwright install "$@"
-    - shell: sh
-      run: xattr -cr "$HOME/Library/Caches/ms-playwright" || true
+        tmpdir=${RUNNER_TEMP:-${TMPDIR:-/tmp}}
+        mkdir -p "$tmpdir"
+        log=$(mktemp "$tmpdir/pw-install.XXXXXX")
+        trap 'rm -f "$log"' EXIT
+        "$GITHUB_WORKSPACE/node_modules/.bin/playwright" install --only-shell "$@" 2>&1 | tee "$log"
+        if grep -q 'downloaded to ' "$log"; then
+          xattr -cr "$HOME/Library/Caches/ms-playwright" || true
+        fi
