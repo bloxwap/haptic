@@ -40,9 +40,6 @@ class FakeAudioContext {
     return Promise.resolve();
   });
   resume() { return Promise.resolve(); }
-  createBiquadFilter() {
-    return { type: '', frequency: { value: 0 }, Q: { value: 0 }, connect() {} };
-  }
   createGain() {
     return { gain: { value: 0 }, connect() {} };
   }

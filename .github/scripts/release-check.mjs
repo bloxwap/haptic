@@ -48,7 +48,7 @@ assert.equal(git('diff', verifiedCommit, 'HEAD', '--', ...verifiedBuildPaths), '
 const testedManifest = JSON.parse(git('show', `${verifiedCommit}:packages/haptic/package.json`));
 assertBuildManifests(testedManifest, manifest, JSON.parse(git('show', `${verifiedCommit}:package.json`)), JSON.parse(readFileSync('package.json', 'utf8')));
 const response = await fetch(`https://registry.npmjs.org/@bloxwap%2Fhaptic/${encodeURIComponent(manifest.version)}`, { signal: AbortSignal.timeout(30000) });
-assert.equal(response.status, 404, response.ok ? 'This immutable version is already published; run registry:check, do not republish.' : `Unexpected registry response: ${response.status}`);
+assert.equal(response.status, 404, response.ok ? 'This immutable version is already published; verify the existing package on npm, do not republish.' : `Unexpected registry response: ${response.status}`);
 const distTag = manifest.version.includes('-') ? 'next' : 'latest';
 if (process.env.GITHUB_OUTPUT) {
   appendFileSync(process.env.GITHUB_OUTPUT, `version=${manifest.version}\ndist_tag=${distTag}\ncommit_sha=${headSha}\n`);

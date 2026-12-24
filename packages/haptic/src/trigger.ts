@@ -14,7 +14,7 @@ export interface HapticTriggerResult {
 }
 
 /** Why imperative feedback is unavailable right now, or undefined when it is available. */
-export function unavailableReason(): string | undefined {
+function unavailableReason(): string | undefined {
   if (typeof document === 'undefined' || typeof navigator === 'undefined') return 'browser-unavailable';
   if (document.hidden) return 'document-hidden';
   if (typeof navigator.vibrate === 'function') {

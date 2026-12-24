@@ -73,7 +73,7 @@ jobs:
           set -euo pipefail
           bun run lint & p1=$!
           bun run typecheck & p2=$!
-          node --test .github/scripts/wait-for-registry.test.mjs .github/scripts/check-publish-auth.test.mjs .github/scripts/release-check.test.mjs .github/scripts/registry-metadata.test.mjs .github/scripts/snippets-check.test.mjs packages/haptic/bench/lib/provenance.test.mjs .github/scripts/semver.test.mjs .github/scripts/lockfiles-check.test.mjs .github/scripts/react-peer.test.mjs & p3=$!
+          node --test .github/scripts/check-publish-auth.test.mjs .github/scripts/release-check.test.mjs .github/scripts/snippets-check.test.mjs packages/haptic/bench/lib/provenance.test.mjs .github/scripts/semver.test.mjs .github/scripts/lockfiles-check.test.mjs & p3=$!
           bun run coverage & p4=$!
           (bun run size && bun run pack:check) & p5=$!
           bun audit --audit-level=high & p6=$!

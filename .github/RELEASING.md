@@ -62,7 +62,6 @@ Do not retry publication blindly after a network failure. Query the exact versio
 
 ```sh
 npm view @bloxwap/haptic@0.6.1 version dist-tags repository dependencies peerDependencies dist.tarball --json
-HAPTIC_REGISTRY_VERSION=0.6.1 npm run registry:check
 DOCS_URL=https://bloxwap.github.io/haptic/ npm run docs:smoke
 ```
 

@@ -44,7 +44,6 @@ jobs:
             code:
               - 'apps/docs/**'
               - 'packages/haptic/**'
-              - 'vendor/**'
               - 'package.json'
               - '**/package.json'
               - 'bun.lock'
