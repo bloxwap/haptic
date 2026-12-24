@@ -15,8 +15,8 @@ const types = {
   '.txt': 'text/plain; charset=utf-8',
 };
 const host = process.env.HOST ?? '127.0.0.1';
-const port = Number(process.env.PORT ?? 3905);
-createServer((request, response) => {
+const port = process.env.PORT !== undefined && process.env.PORT !== '' ? Number(process.env.PORT) : 3905;
+const server = createServer((request, response) => {
   let url;
   try { url = decodeURIComponent(new URL(request.url, 'http://localhost').pathname); } catch { response.writeHead(400).end(); return; }
   if (basePath && url !== basePath && !url.startsWith(`${basePath}/`)) { response.writeHead(404).end(); return; }
@@ -29,4 +29,9 @@ createServer((request, response) => {
   response.setHeader('X-Content-Type-Options', 'nosniff');
   response.setHeader('Content-Type', types[extname(real)] ?? 'application/octet-stream');
   response.end(readFileSync(real));
-}).listen(port, host, () => console.log(`Static docs: http://${host}:${port}${basePath}/`));
+});
+server.listen(port, host, () => {
+  const address = server.address();
+  const boundPort = typeof address === 'object' && address ? address.port : port;
+  console.log(`Static docs: http://${host}:${boundPort}${basePath}/`);
+});

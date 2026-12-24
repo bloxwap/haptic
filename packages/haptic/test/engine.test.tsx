@@ -1,5 +1,5 @@
 import { act, fireEvent, render } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 function desktop() {
   vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Linux');
@@ -62,8 +62,21 @@ function engineLabel() {
   return document.body.querySelector('label[data-haptic-preview]');
 }
 
+const trackedEngines: Array<{ destroy(): void }> = [];
+
+function trackEngine<T extends { destroy(): void }>(engine: T): T {
+  trackedEngines.push(engine);
+  return engine;
+}
+
+beforeEach(() => {
+  vi.resetModules();
+});
+
 afterEach(() => {
+  while (trackedEngines.length) trackedEngines.pop()!.destroy();
   for (const label of document.body.querySelectorAll('label[data-haptic-preview]')) label.remove();
+  vi.resetModules();
 });
 
 describe('browser feedback lifecycle', () => {
@@ -132,7 +145,7 @@ it('component cleanup cannot cancel an imperative request through either public 
 });
 it('contains actuator failures during cleanup and keeps ownership on rejected requests', async () => {
   const vibrate = vi.fn(() => true); const { BrowserFeedback } = await import('../src/preview'); setVibrate(vibrate);
-  const a = new BrowserFeedback(), b = new BrowserFeedback(); await a.trigger('selection');
+  const a = trackEngine(new BrowserFeedback()), b = trackEngine(new BrowserFeedback()); await a.trigger('selection');
   vibrate.mockReturnValueOnce(false); await b.trigger('selection'); b.destroy();
   setVibrate(undefined); expect(() => a.destroy()).not.toThrow();
 });
@@ -142,14 +155,14 @@ it('never restarts a delayed preview after cancellation or destruction during au
   for (const operation of ['cancel', 'destroy'] as const) {
     let resolve!: () => void;
     vi.stubGlobal('AudioContext', class extends FakeAudioContext { state = 'suspended'; resume() { return new Promise<void>(yes => { resolve = yes; }); } });
-    const engine = new BrowserFeedback({ debug: true });
+    const engine = trackEngine(new BrowserFeedback({ debug: true }));
     const pending = engine.trigger([{ duration: 100, delay: 10 }]); engine[operation](); resolve(); await pending;
     expect(frames.size).toBe(0); engine.destroy(); expect(engineLabel()).toBeNull();
   }
 });
 it('rejects empty and invalid patterns and remains inert after destruction', async () => {
   const { BrowserFeedback } = await import('../src/preview'); const vibrate = vi.fn(() => true); setVibrate(vibrate);
-  const engine = new BrowserFeedback(); await engine.trigger('missing'); await engine.trigger([]); await engine.trigger(0); engine.destroy(); engine.destroy(); await engine.trigger('selection');
+  const engine = trackEngine(new BrowserFeedback()); await engine.trigger('missing'); await engine.trigger([]); await engine.trigger(0); engine.destroy(); engine.destroy(); await engine.trigger('selection');
   expect(vibrate).not.toHaveBeenCalled();
 });
 it('encodes component patterns with the corrected silent/full-strength timeline', async () => {
@@ -173,7 +186,7 @@ it('runs preview delays and silent segments to completion, reusing audio and rel
     constructor() { super(); contexts(); }
     createBufferSource = sources;
   });
-  const engine = new BrowserFeedback({ debug: true, showSwitch: true });
+  const engine = trackEngine(new BrowserFeedback({ debug: true, showSwitch: true }));
   const pattern = [{ duration: 60, delay: 20 }, { duration: 40, intensity: 0 }, { duration: 60 }];
   await engine.trigger(pattern);
   const checkbox = engineLabel()!.querySelector('input')!;
@@ -196,7 +209,7 @@ it('ignores stale frames without losing the replacement frame or mutating remove
   let next = 0;
   vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => { frames.set(++next, frame); return next; });
   vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id));
-  const engine = new BrowserFeedback({ debug: true, showSwitch: true });
+  const engine = trackEngine(new BrowserFeedback({ debug: true, showSwitch: true }));
   await engine.trigger(100);
   const stale = frames.get(1)!;
   await engine.trigger(200);
@@ -223,7 +236,7 @@ it.each(['throw', 'reject'] as const)('contains preview failure and %s from audi
       return Promise.reject(new Error('Close failed'));
     });
   });
-  const engine = new BrowserFeedback({ debug: true });
+  const engine = trackEngine(new BrowserFeedback({ debug: true }));
   await expect(engine.trigger(100)).resolves.toBeUndefined();
   expect(frames.size).toBe(0);
   expect(() => engine.destroy()).not.toThrow();
@@ -239,7 +252,7 @@ it('absorbs AudioContext.resume() rejection without scheduling preview frames', 
     state = 'suspended';
     resume() { return Promise.reject(new Error('Autoplay blocked')); }
   });
-  const engine = new BrowserFeedback({ debug: true });
+  const engine = trackEngine(new BrowserFeedback({ debug: true }));
   await expect(engine.trigger('selection')).resolves.toBeUndefined();
   expect(frames.size).toBe(0);
   engine.destroy();
@@ -323,7 +336,7 @@ it('contains vibration errors, AudioContext constructor errors, missing body, mu
   const frames = trackFrames();
   vi.stubGlobal('AudioContext', undefined);
   setVibrate(() => { throw new Error('blocked'); });
-  const withThrowVibrate = new BrowserFeedback({ showSwitch: true });
+  const withThrowVibrate = trackEngine(new BrowserFeedback({ showSwitch: true }));
   await expect(withThrowVibrate.trigger('selection')).resolves.toBeUndefined();
   expect(engineLabel()).not.toBeNull();
   expect(frames.size).toBeGreaterThan(0);
@@ -331,7 +344,7 @@ it('contains vibration errors, AudioContext constructor errors, missing body, mu
 
   const savedNav = globalThis.navigator;
   vi.stubGlobal('navigator', undefined);
-  const withoutNav = new BrowserFeedback(null as unknown as undefined);
+  const withoutNav = trackEngine(new BrowserFeedback(null as unknown as undefined));
   await expect(withoutNav.trigger('selection')).resolves.toBeUndefined();
   withoutNav.destroy();
   vi.stubGlobal('navigator', savedNav);
@@ -339,12 +352,12 @@ it('contains vibration errors, AudioContext constructor errors, missing body, mu
 
   // 2. Throwing AudioContext constructor resolves cleanly; debug-only skips frames while showSwitch keeps visual preview.
   vi.stubGlobal('AudioContext', class { constructor() { throw new Error('AudioContext limit exceeded'); } });
-  const debugOnly = new BrowserFeedback({ debug: true });
+  const debugOnly = trackEngine(new BrowserFeedback({ debug: true }));
   await expect(debugOnly.trigger('selection')).resolves.toBeUndefined();
   expect(frames.size).toBe(0);
   debugOnly.destroy();
 
-  const debugAndSwitch = new BrowserFeedback({ debug: true, showSwitch: true });
+  const debugAndSwitch = trackEngine(new BrowserFeedback({ debug: true, showSwitch: true }));
   await expect(debugAndSwitch.trigger('selection')).resolves.toBeUndefined();
   expect(frames.size).toBeGreaterThan(0);
   debugAndSwitch.destroy();
@@ -353,30 +366,33 @@ it('contains vibration errors, AudioContext constructor errors, missing body, mu
 
   // 3. Mutating options after construction cannot leak visibleHolders.
   const opts = { showSwitch: true };
-  const a = new BrowserFeedback(opts);
-  const b = new BrowserFeedback({ showSwitch: true });
+  const a = trackEngine(new BrowserFeedback(opts));
+  const b = trackEngine(new BrowserFeedback({ showSwitch: true }));
   await a.trigger(100);
   await b.trigger(100);
   opts.showSwitch = false;
   a.destroy();
   b.destroy();
-  const c = new BrowserFeedback({ debug: true });
+  const c = trackEngine(new BrowserFeedback({ debug: true }));
   await c.trigger(100);
   expect((engineLabel() as HTMLLabelElement).hidden).toBe(true);
   c.destroy();
 
   // 4. Null document.body returns cleanly without throwing.
   const bodySpy = vi.spyOn(document, 'body', 'get').mockReturnValue(null as unknown as HTMLElement);
-  const noBody = new BrowserFeedback({ showSwitch: true });
-  await expect(noBody.trigger('selection')).resolves.toBeUndefined();
-  noBody.destroy();
-  bodySpy.mockRestore();
+  try {
+    const noBody = trackEngine(new BrowserFeedback({ showSwitch: true }));
+    await expect(noBody.trigger('selection')).resolves.toBeUndefined();
+    noBody.destroy();
+  } finally {
+    bodySpy.mockRestore();
+  }
 
   // 5. NaN rAF timestamp terminates the animation loop immediately.
   const callbacks: FrameRequestCallback[] = [];
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { callbacks.push(cb); return callbacks.length; });
   vi.stubGlobal('cancelAnimationFrame', vi.fn());
-  const nanEngine = new BrowserFeedback({ showSwitch: true });
+  const nanEngine = trackEngine(new BrowserFeedback({ showSwitch: true }));
   await nanEngine.trigger(50);
   expect(callbacks).toHaveLength(1);
   callbacks.shift()!(NaN);

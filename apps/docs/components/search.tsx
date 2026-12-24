@@ -21,15 +21,22 @@ function NoResults() {
 
 export default function StaticSearch(props: SharedProps) {
   const openerRef = useRef<HTMLElement | null>(null);
+  const selectedRef = useRef(false);
   const { search, setSearch, query } = useDocsSearch({ client: searchClient });
-  return <SearchDialog search={search} onSearchChange={setSearch} isLoading={query.isLoading} {...props}>
+  return <SearchDialog search={search} onSearchChange={setSearch} isLoading={query.isLoading} {...props} onSelect={() => { selectedRef.current = true; }}>
     <SearchDialogOverlay className="search-overlay" />
     <SearchDialogContent
       className="search-dialog"
       onOpenAutoFocus={() => {
+        selectedRef.current = false;
         openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       }}
       onCloseAutoFocus={event => {
+        if (selectedRef.current) {
+          selectedRef.current = false;
+          event.preventDefault();
+          return;
+        }
         if (openerRef.current?.isConnected && !openerRef.current.closest('[inert]')) {
           event.preventDefault();
           openerRef.current.focus({ preventScroll: true });

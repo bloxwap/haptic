@@ -37,23 +37,32 @@ it.each(['fieldset', 'inert'])('tracks inherited %s restrictions in both directi
   ios(); const container = document.createElement(kind === 'fieldset' ? 'fieldset' : 'div');
   const attribute = kind === 'fieldset' ? 'disabled' : 'inert';
   container.setAttribute(attribute, ''); document.body.append(container);
-  const view = render(<Haptic iosPhysicalTap><button>Target</button></Haptic>, { container });
-  expect(container.querySelector('input[switch]')).toBeNull();
-  await act(async () => { container.removeAttribute(attribute); });
-  await waitFor(() => expect(container.querySelector('input[switch]')).not.toBeNull());
-  await act(async () => { container.setAttribute(attribute, ''); });
-  await waitFor(() => expect(container.querySelector('input[switch]')).toBeNull());
-  view.unmount(); container.remove();
+  let view: { unmount(): void } | undefined;
+  try {
+    view = render(<Haptic iosPhysicalTap><button>Target</button></Haptic>, { container });
+    expect(container.querySelector('input[switch]')).toBeNull();
+    await act(async () => { container.removeAttribute(attribute); });
+    await waitFor(() => expect(container.querySelector('input[switch]')).not.toBeNull());
+    await act(async () => { container.setAttribute(attribute, ''); });
+    await waitFor(() => expect(container.querySelector('input[switch]')).toBeNull());
+  } finally {
+    view?.unmount();
+    container.remove();
+  }
 });
 it('observes a new ancestor chain after a target is moved', async () => {
   ios(); const view = render(<Haptic iosPhysicalTap><button>Move</button></Haptic>);
   const ancestor = document.createElement('fieldset'); document.body.append(ancestor);
-  await act(async () => { ancestor.append(view.container); });
-  await act(async () => { ancestor.disabled = true; });
-  await waitFor(() => expect(view.container.querySelector('input[switch]')).toBeNull());
-  await act(async () => { ancestor.disabled = false; });
-  await waitFor(() => expect(view.container.querySelector('input[switch]')).not.toBeNull());
-  view.unmount(); ancestor.remove();
+  try {
+    await act(async () => { ancestor.append(view.container); });
+    await act(async () => { ancestor.disabled = true; });
+    await waitFor(() => expect(view.container.querySelector('input[switch]')).toBeNull());
+    await act(async () => { ancestor.disabled = false; });
+    await waitFor(() => expect(view.container.querySelector('input[switch]')).not.toBeNull());
+  } finally {
+    view.unmount();
+    ancestor.remove();
+  }
 });
 it('enables and removes the physical overlay when the explicit opt-in changes', () => {
   ios(); const view = render(<Haptic><button>Target</button></Haptic>);
@@ -76,12 +85,17 @@ it('shares one MutationObserver across opted-in targets and skips non-opted-in s
   ios();
   const observer = vi.spyOn(globalThis, 'MutationObserver');
   const fieldset = document.createElement('fieldset'); document.body.append(fieldset);
-  const view = render(<><Haptic iosPhysicalTap><button>Opted</button></Haptic><Haptic><button>Plain</button></Haptic></>, { container: fieldset });
-  expect(observer).toHaveBeenCalledTimes(1);
-  expect(fieldset.querySelectorAll('input[switch]')).toHaveLength(1);
-  await act(async () => { fieldset.disabled = true; });
-  await waitFor(() => expect(fieldset.querySelector('input[switch]')).toBeNull());
-  view.unmount(); fieldset.remove();
+  let view: { unmount(): void } | undefined;
+  try {
+    view = render(<><Haptic iosPhysicalTap><button>Opted</button></Haptic><Haptic><button>Plain</button></Haptic></>, { container: fieldset });
+    expect(observer).toHaveBeenCalledTimes(1);
+    expect(fieldset.querySelectorAll('input[switch]')).toHaveLength(1);
+    await act(async () => { fieldset.disabled = true; });
+    await waitFor(() => expect(fieldset.querySelector('input[switch]')).toBeNull());
+  } finally {
+    view?.unmount();
+    fieldset.remove();
+  }
 });
 
 it('observes ShadowRoot targets independently and releases detached ShadowRoot observers on unmount', async () => {
@@ -110,59 +124,74 @@ it('observes ShadowRoot targets independently and releases detached ShadowRoot o
   const docView = render(<Haptic iosPhysicalTap><button>Doc</button></Haptic>);
   const shadowHost = document.createElement('div');
   document.body.append(shadowHost);
-  const shadowRoot = shadowHost.attachShadow({ mode: 'open' });
-  const fieldset = document.createElement('fieldset');
-  shadowRoot.append(fieldset);
-  const shadowA = document.createElement('div');
-  const shadowB = document.createElement('div');
-  fieldset.append(shadowA, shadowB);
-
-  const viewA = render(<Haptic iosPhysicalTap><button>Shadow A</button></Haptic>, { container: shadowA });
-  const viewB = render(<Haptic iosPhysicalTap><button>Shadow B</button></Haptic>, { container: shadowB });
-  expect(observed).toEqual([document, shadowRoot]);
-  expect(shadowRoot.querySelectorAll('input[switch]')).toHaveLength(2);
-
-  await act(async () => { fieldset.disabled = true; });
-  await waitFor(() => expect(shadowRoot.querySelectorAll('input[switch]')).toHaveLength(0));
-  await act(async () => { fieldset.disabled = false; });
-  await waitFor(() => expect(shadowRoot.querySelectorAll('input[switch]')).toHaveLength(2));
-
-  // Unmounting one shadow target keeps the shared ShadowRoot observer alive.
-  viewA.unmount();
-  expect(disconnected).toEqual([]);
-  // Unmounting the last shadow target immediately releases the ShadowRoot observer while document stays observed.
-  viewB.unmount();
-  expect(disconnected).toEqual([shadowRoot]);
-  // Unrelated DOM mutations do not disturb the remaining document target.
   const unrelated = document.createElement('div');
-  unrelated.append(document.createElement('span'));
-  await act(async () => { document.body.append(unrelated); });
-  expect(docView.container.querySelector('input[switch]')).not.toBeNull();
-  unrelated.remove();
+  let viewA: { unmount(): void } | undefined;
+  let viewB: { unmount(): void } | undefined;
+  try {
+    const shadowRoot = shadowHost.attachShadow({ mode: 'open' });
+    const fieldset = document.createElement('fieldset');
+    shadowRoot.append(fieldset);
+    const shadowA = document.createElement('div');
+    const shadowB = document.createElement('div');
+    fieldset.append(shadowA, shadowB);
 
-  docView.unmount();
-  expect(disconnected).toEqual([shadowRoot, document]);
-  shadowHost.remove();
+    const renderedA = render(<Haptic iosPhysicalTap><button>Shadow A</button></Haptic>, { container: shadowA });
+    const renderedB = render(<Haptic iosPhysicalTap><button>Shadow B</button></Haptic>, { container: shadowB });
+    viewA = renderedA;
+    viewB = renderedB;
+    expect(observed).toEqual([document, shadowRoot]);
+    expect(shadowRoot.querySelectorAll('input[switch]')).toHaveLength(2);
+
+    await act(async () => { fieldset.disabled = true; });
+    await waitFor(() => expect(shadowRoot.querySelectorAll('input[switch]')).toHaveLength(0));
+    await act(async () => { fieldset.disabled = false; });
+    await waitFor(() => expect(shadowRoot.querySelectorAll('input[switch]')).toHaveLength(2));
+
+    // Unmounting one shadow target keeps the shared ShadowRoot observer alive.
+    renderedA.unmount();
+    expect(disconnected).toEqual([]);
+    // Unmounting the last shadow target immediately releases the ShadowRoot observer while document stays observed.
+    renderedB.unmount();
+    expect(disconnected).toEqual([shadowRoot]);
+    // Unrelated DOM mutations do not disturb the remaining document target.
+    unrelated.append(document.createElement('span'));
+    await act(async () => { document.body.append(unrelated); });
+    expect(docView.container.querySelector('input[switch]')).not.toBeNull();
+    unrelated.remove();
+
+    docView.unmount();
+    expect(disconnected).toEqual([shadowRoot, document]);
+  } finally {
+    viewA?.unmount();
+    viewB?.unmount();
+    docView.unmount();
+    unrelated.remove();
+    shadowHost.remove();
+  }
 });
 
 it('tracks ancestor mutations across more than sixteen opted-in targets', async () => {
   ios();
   const fieldset = document.createElement('fieldset');
   document.body.append(fieldset);
-  const items = Array.from({ length: 18 }, (_, i) => i);
-  const view = render(
-    <>{items.map(i => <Haptic key={i} iosPhysicalTap><button>Item {i}</button></Haptic>)}<Haptic><button>Plain</button></Haptic></>,
-    { container: fieldset },
-  );
-  expect(fieldset.querySelectorAll('input[switch]')).toHaveLength(18);
-  // Dynamically add an unrelated element and a disabled ancestor toggle with >16 observed targets.
   const extra = document.createElement('div');
-  extra.append(document.createElement('span'));
-  await act(async () => { fieldset.append(extra); fieldset.disabled = true; });
-  await waitFor(() => expect(fieldset.querySelectorAll('input[switch]')).toHaveLength(0));
-  await act(async () => { fieldset.disabled = false; });
-  await waitFor(() => expect(fieldset.querySelectorAll('input[switch]')).toHaveLength(18));
-  extra.remove();
-  view.unmount();
-  fieldset.remove();
+  let view: { unmount(): void } | undefined;
+  try {
+    const items = Array.from({ length: 18 }, (_, i) => i);
+    view = render(
+      <>{items.map(i => <Haptic key={i} iosPhysicalTap><button>Item {i}</button></Haptic>)}<Haptic><button>Plain</button></Haptic></>,
+      { container: fieldset },
+    );
+    expect(fieldset.querySelectorAll('input[switch]')).toHaveLength(18);
+    // Dynamically add an unrelated element and a disabled ancestor toggle with >16 observed targets.
+    extra.append(document.createElement('span'));
+    await act(async () => { fieldset.append(extra); fieldset.disabled = true; });
+    await waitFor(() => expect(fieldset.querySelectorAll('input[switch]')).toHaveLength(0));
+    await act(async () => { fieldset.disabled = false; });
+    await waitFor(() => expect(fieldset.querySelectorAll('input[switch]')).toHaveLength(18));
+  } finally {
+    extra.remove();
+    view?.unmount();
+    fieldset.remove();
+  }
 });
