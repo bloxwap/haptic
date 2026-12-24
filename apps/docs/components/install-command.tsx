@@ -69,6 +69,6 @@ export function InstallCommand() {
     <span role="status" className={result && !result.success ? 'install-feedback' : 'hig-sr-only'}>
       {result ? result.success ? 'Command copied to clipboard.' : 'Could not copy automatically. The command is selected; use your keyboard copy shortcut.' : ''}
     </span>
-    <p className="install-platforms">React 18+ · SSR-safe · ESM + CommonJS</p>
+    <p className="install-platforms">React 18 &amp; 19 · React Native · SSR-safe · ESM + CommonJS</p>
   </div>;
 }

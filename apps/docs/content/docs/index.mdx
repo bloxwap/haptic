@@ -11,7 +11,13 @@ Haptic adds feedback to React and React Native. On the web, it preserves the ori
 npm install @bloxwap/haptic
 ```
 
-React and React DOM are peers. Use matching versions, React 18 or 19. The package provides ESM, CommonJS, and TypeScript declarations.
+For React Native and Expo apps, also install the optional `expo-haptics` peer (`>=14.0.0`):
+
+```sh
+npx expo install expo-haptics
+```
+
+`react` (`^18.0.0 || ^19.0.0`) is a required peer dependency. `react-dom` (`^18.0.0 || ^19.0.0`) is an optional peer dependency that is required on web with a version matching React and omitted in React Native apps. `expo-haptics` (`>=14.0.0`) and `react-native` (`*`) are optional peer dependencies for native apps. The package provides ESM, CommonJS, and TypeScript declarations.
 
 ## Wrap one target
 
@@ -46,7 +52,7 @@ const save = () => console.log('Saved');
 </Haptic>
 ```
 
-Disabling feedback leaves the original action available. A target with `disabled` or `aria-disabled="true"` does not request feedback.
+Passing `enabled={false}`, `disabled={true}`, `policyEnabled={false}`, or `preferences={{ haptics: false }}` leaves the original action available while suppressing feedback. Targets with native `disabled`, `aria-disabled="true"`, or `inert` are detected automatically. For the cross-platform `haptics` API, call `setHapticsEnabled(false)` (see the [API reference](/docs/api)).
 
 ## Next.js
 

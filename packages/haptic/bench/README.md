@@ -1,11 +1,12 @@
 # Haptic performance benchmark
 
-Run `npm run bench` from the repository root with Node 24 and installed workspace
-dependencies. It rebuilds dist, prints Markdown tables, and writes the environment,
-configuration, summary measurements, per-cycle heap values, diagnostic counts, and
-printed tables to `bench/results/latest.json` (ignored by git). Run twice on an idle
-host and compare matching rows. No new dependencies or network access are needed.
-The package's publication allowlist excludes this entire directory.
+Run `bun run bench` (or `npm run bench`) from the repository root with Node 24 and
+installed workspace dependencies. It rebuilds dist, prints Markdown tables, and
+writes the environment, configuration, summary measurements, per-cycle heap values,
+diagnostic counts, and printed tables to `packages/haptic/bench/results/latest.json`
+(`bench/results/latest.json` inside `packages/haptic`, ignored by git). Run twice
+on an idle host and compare matching rows. No new dependencies or network access
+are needed. The package's publication allowlist excludes this entire directory.
 
 `run.mjs` coordinates bundles and isolated workers. `worker.mjs` runs SSR/client
 scenarios; `lib/` holds sampling, subprocess capture, bundling, and resource probes.
@@ -55,13 +56,14 @@ scenarios; `lib/` holds sampling, subprocess capture, bundling, and resource pro
 - **Resources:** a separate production 100-instance mount instruments listener
   registration and MutationObserver creation. DOM counts include elements and
   text nodes below body, excluding the root container. Body node deltas after
-  taps include engine nodes outside the React tree. Desktop's visual preview
-  label contains text and a switch: three nodes per engine. First-tap deltas
-  refer to one instance; cumulative deltas follow one tap on each of 100 distinct
-  instances. Labels with `data-haptic-preview` independently count desktop engines.
-  Vibration engines create no labels; constructor counts therefore use the
-  separate instrumented dist worker (reported as `n/a` if the construction
-  site in dist changes). No allocation-per-tap estimate is attempted.
+  taps include engine nodes outside the React tree. `BrowserFeedback` shares a
+  single ref-counted `label[data-haptic-preview]` containing text and a switch
+  checkbox (three DOM nodes total across all desktop instances, not three per
+  engine). First-tap deltas refer to one instance; cumulative deltas follow one
+  tap on each of 100 distinct instances. Because the desktop preview label is
+  shared and vibration engines create no labels, engine constructor counts come
+  from the separate instrumented dist worker (reported as `n/a` if the
+  construction site in dist changes). No allocation-per-tap estimate is attempted.
 - **rAF and first-use costs:** only the resource pass substitutes a queued rAF
   scheduler and drains each selection pattern with synthetic 60Hz timestamps.
   Counts include every scheduled callback through completion (not just the
@@ -90,15 +92,15 @@ behavior. Profiling and resource observations explain work performed, but are
 not additive timing attribution. Source optimizations require separate A/B
 measurements and browser/hydration/accessibility regression checks.
 
-## Cross-platform `haptics` API (`npm run bench:api`)
+## Cross-platform `haptics` API (`bun run --cwd packages/haptic bench:api`)
 
-`haptics-api.mjs` A/B-tests the `haptics.*` object against the monorepo code it replaces, using snapshots in `bench/baseline/`:
+Run `bun run --cwd packages/haptic bench:api` from the repository root (or `npm run bench:api` from `packages/haptic`; `bench:api` is defined in `packages/haptic/package.json`, not the root manifest). `haptics-api.mjs` A/B-tests the `haptics.*` object against the monorepo code it replaces, using snapshots in `packages/haptic/bench/baseline/`:
 
 - **Native:** `dist/native.js` against the `ui-native` lane scheduler and a no-lane direct `expo-haptics` call. esbuild bundles each one with the same stubbed `expo-haptics`, whose latency is a microtask, never settles, or is a fixed timeout. Scenarios: an isolated tap (fire plus settlement on an idle lane), a burst on a busy lane (the collapse path), and 120 taps at 120 Hz against a 12 ms native round trip (bridge-call count).
 - **Web:** `dist/index.js` `haptics.selection()` against `triggerHaptic` and a `WebHaptics` singleton, under jsdom with a stubbed Vibration API. It runs two rounds in opposite order to expose JIT ordering effects.
 
-Each row has 3 warmups and 15 samples. GC events come from a `PerformanceObserver`. Results are written to `bench/results/haptics-api.json`. All numbers are JS dispatch costs: bridge latency, Taptic Engine response, and vibrator spin-up need a physical device.
+Each row has 3 warmups and 15 samples. GC events come from a `PerformanceObserver`. Results are written to `packages/haptic/bench/results/haptics-api.json`. All numbers are JS dispatch costs: bridge latency, Taptic Engine response, and vibrator spin-up need a physical device.
 
 Benchmark JSON now includes the commit, a dirty-worktree flag, a source SHA-256 digest and the hashes of the distributed JavaScript being measured. Both benchmark entry points use this provenance. Dirty measurements are labeled explicitly and must not be attributed to the recorded commit alone. Native lanes track calls for at most one second; timed-out calls drop their trailing replay.
 
-The native imperative bundle budget is 1,280 gzip bytes (previously 1,024). Scoped backend restoration, the shared gate and hung-call recovery measured 1,121 bytes in the hardened build. The full browser and imperative budgets are unchanged.
+Current bundle budgets in `packages/haptic/scripts/size.mjs` (gzip bytes, excluding external React and native peers): full browser entry 5,632 B, `triggerHaptic` and `canTriggerHaptic` 1,536 B each, web `haptics` 768 B, native `haptics` 1,280 B (previously 1,024 B before scoped backend restoration, shared gate, and hung-call recovery), native `hapticsEnabled` 320 B, and native `createExpoHapticBackend` 600 B.

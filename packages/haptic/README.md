@@ -69,7 +69,7 @@ Your target keeps its handlers, ref, focus, and accessibility attributes. `Hapti
 </Haptic>
 ```
 
-Options: `iosPhysicalTap` (default `false`), `enabled` (default `true`), `preferences` (`Pick<FeedbackPreferences, 'haptics'>`), `policyEnabled` (default `true`), `disabled` (default `false`), `feedback` (default `'selection'`), `triggerOptions`, `webHapticsOptions`, `className`, and `style`. Disabled, `aria-disabled="true"`, and `inert` hosts suppress feedback while leaving the action available.
+Options: `iosPhysicalTap` (default `false`), `enabled` (default `true`), `preferences` (`Pick<FeedbackPreferences, 'haptics'>`), `policyEnabled` (default `true`), `disabled` (default `false`), `feedback` (default `'selection'`), `triggerOptions`, `webHapticsOptions`, `className`, and `style`. Passing `enabled={false}`, `disabled={true}`, `policyEnabled={false}`, or `preferences={{ haptics: false }}` suppresses feedback while leaving the action available. Disabled, `aria-disabled="true"`, and `inert` hosts are detected automatically.
 
 `feedback` accepts `selection`, `light`, `medium`, `heavy`, `soft`, `rigid`, `success`, `warning`, `error`, `nudge`, `buzz`, a duration in milliseconds, alternating on/off `number[]` arrays, vibration event objects, or a `{ pattern: [...] }` preset object.
 

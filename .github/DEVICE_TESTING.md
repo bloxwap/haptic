@@ -6,12 +6,14 @@ Browser automation proves action/DOM semantics. A successful `navigator.vibrate`
 
 ## iPhone / Safari
 
-1. Open the preset board. Tap selection/light/success and the custom pattern. Confirm a system tick on each completed physical tap and one action-count increment, independent of requested pattern/intensity. Record the actual tested minimum and latest iOS/Safari versions; the Safari 17.4 native-switch introduction is only a candidate baseline.
-2. Disable feedback and repeat. Actions still increment; physical feedback stops. Check the disabled target in Interaction examples.
-3. Enable feedback, hold/scroll/drag over a target, and cancel a touch. No action should occur without a completed click. Repeat normal taps afterward.
-4. In Interaction examples, count an action, focus the original button, navigate the link, and submit the form. Verify normal focus/navigation/submission once. Test reset and `preventDefault` using the browser fixture if the form requires it.
-5. Open the real Vaul drawer and tap its action. It should increment once and remain open without starting an ancestor drag. Confirm ordinary drawer dragging outside the action still works.
-6. With a hardware keyboard, tab to the original target and activate it. Actions work and no auxiliary checkbox enters the tab order. Programmatic `.click()`, timers, and async callbacks are not physical-feedback guarantees.
+Since v0.5.0, `<Haptic>` defaults to `iosPhysicalTap={false}`, keeping iOS WebKit silent with no switch overlay unless explicitly opted in. On the live docs site, **only the Preset Board** (`apps/docs/components/haptic-board.tsx`) passes `iosPhysicalTap`; **Interaction examples** (`apps/docs/components/interaction-demo.tsx`) and its **Vaul drawer** (`apps/docs/components/drawer-demo.tsx`) exercise the default event-preserving (no-overlay) mode. Use the browser fixture (`packages/haptic/test/browser/fixture.tsx`, served via `node packages/haptic/test/browser/server.mjs`) to certify opted-in `iosPhysicalTap` overlay behavior across disabled targets, forms, links, focus, Vaul drawer pointer-down protection, and keyboard/VoiceOver navigation.
+
+1. Open the preset board (which opts into `iosPhysicalTap`). Tap selection/light/success and the custom pattern. Confirm a system tick on each completed physical tap and one action-count increment, independent of requested pattern/intensity. Record the actual tested minimum and latest iOS/Safari versions; the Safari 17.4 native-switch introduction is only a candidate baseline.
+2. Disable feedback on the preset board and repeat. Actions still increment; physical feedback stops. Check the disabled target both in Interaction examples (default no-overlay mode) and in `packages/haptic/test/browser/fixture.tsx` (`iosPhysicalTap` enabled, including the inherited disabled `<fieldset>`).
+3. Enable feedback on the preset board (or fixture), hold/scroll/drag over a target, and cancel a touch. No action should occur without a completed click. Repeat normal taps afterward.
+4. In Interaction examples, verify default event-preserving (no-overlay) actions: count an action, focus the original button, navigate the link, and submit/reset the form. Then repeat focus, link navigation, form submit/reset, and `preventDefault` against the `iosPhysicalTap` targets in `packages/haptic/test/browser/fixture.tsx` to verify overlay behavior.
+5. Open the real Vaul drawer in Interaction examples (default no-overlay mode) and in `packages/haptic/test/browser/fixture.tsx` (`iosPhysicalTap` enabled) and tap its action. It should increment once and remain open without starting an ancestor drag. Confirm ordinary drawer dragging outside the action still works.
+6. With a hardware keyboard, tab to the original targets on both the Preset Board / fixture (`iosPhysicalTap` enabled) and Interaction examples (default mode) and activate them. Actions work and no auxiliary checkbox enters the tab order. Programmatic `.click()`, timers, and async callbacks are not physical-feedback guarantees.
 7. Record system-haptic settings. Disable system haptics and repeat ordinary actions, then restore the initial settings. Record tactile results rather than inferring them from DOM state.
 
 ### Imperative API (#27)
@@ -31,7 +33,7 @@ On Android, compare the synchronous, awaited and timer requests after activating
 
 Record iPadOS desktop-mode routing and its actual hardware response. A device without the necessary tactile hardware should be recorded as unsupported, with ordinary actions still passing. It must not inherit an iPhone physical-feedback claim.
 
-On iPhone with VoiceOver, navigate through the board and interaction examples. Each target has its original label/role, no extra checkbox/label is announced, activation invokes the original action once, and focus remains useful through form/link/drawer interactions. Record the spoken targets and any failure. Automated axe results do not substitute for this check.
+On iPhone with VoiceOver, navigate through the Preset Board (`iosPhysicalTap` enabled), Interaction examples (default mode), and the `iosPhysicalTap` form/link/drawer targets in `packages/haptic/test/browser/fixture.tsx`. Each target has its original label/role, no extra checkbox/label is announced, activation invokes the original action once, and focus remains useful through form/link/drawer interactions. Record the spoken targets and any failure. Automated axe results do not substitute for this check.
 
 ## Evidence format
 

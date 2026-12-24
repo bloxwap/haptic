@@ -188,13 +188,14 @@ This repository is a Bun workspace requiring Node.js 24 or newer (Bun owns `bun.
 
 ```sh
 bun install --frozen-lockfile
+bun run build            # build the library (required before size, pack:check, and docs commands on a clean checkout)
+bun run lint             # HIG, workspace dependency, and git diff checks
+bun run typecheck        # TypeScript validation with tsrs
 bun run test             # run the unit test suite
 bun run coverage         # tests with 100% line/branch/function coverage enforcement
-bun run lint             # HIG, workspace, and diff checks
-bun run build            # build the library
-bun run typecheck        # TypeScript validation with tsrs
 bun run size             # bundle size check
-bun run pack:check       # verify packed tarball contents and offline ESM/CJS/SSR imports
+bun run pack:check       # verify packed tarball allowlist, directives, and offline ESM/CJS/SSR imports
+bun run check            # build and run lint, typecheck, test, size, and pack:check in parallel
 bun run test:browser     # Playwright browser tests
 bun run bench            # simulated-browser dispatch benchmarks
 bun run dev              # docs dev server at http://localhost:3905
@@ -204,16 +205,17 @@ Type checking uses [`tsrs`](https://github.com/oxc-project/tsrs), a Rust port of
 
 ```sh
 ./node_modules/.bin/tsc -p packages/haptic/tsconfig.json --noEmit
+bun run --cwd apps/docs fumadocs-mdx && bun run --cwd apps/docs next typegen
+./node_modules/.bin/tsc -p apps/docs/tsconfig.json --noEmit
 (cd apps/docs && node scripts/check-snippets.mjs --tsc)
 ```
 
-The library build (`tsup`) does not depend on `tsrs`, so `bun run build`, tests, and coverage work everywhere. `bun run docs:build` runs `tsrs` before `next build`; on Windows or an Intel Mac, run `tsc` and `(cd apps/docs && node scripts/check-snippets.mjs --tsc)`, then `bun run --cwd apps/docs next build`.
+The library build (`tsup`) does not depend on `tsrs`, so `bun run build`, tests, and coverage work everywhere. `bun run docs:build` runs `tsrs` before `next build`; on Windows or an Intel Mac, run the `fumadocs-mdx`, `next typegen`, `tsc`, and `check-snippets.mjs --tsc` commands above, then `NEXT_PUBLIC_BASE_PATH=/haptic bun run --cwd apps/docs next build && (cd apps/docs && NEXT_PUBLIC_BASE_PATH=/haptic node scripts/check-export.mjs)`.
 
-Requires Node.js 24 or newer. `bun run dev` invokes the same development script; Bun owns `bun.lock`.
-
-Documentation build, verification, and preview (served locally at `http://localhost:3905` with `bun run dev`):
+Documentation build, verification, and preview (run `bun run build` first on a clean checkout; served locally at `http://localhost:3905` with `bun run dev`):
 
 ```sh
+bun run build
 NEXT_PUBLIC_BASE_PATH=/haptic bun run docs:build
 bun run docs:check
 bun run docs:smoke
