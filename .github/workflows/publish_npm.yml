@@ -119,8 +119,6 @@ jobs:
       contents: read
       id-token: write
     env:
-      RELEASE_TAG: ${{ github.event.release.tag_name }}
-      HAPTIC_REGISTRY_VERSION: ${{ needs.validate.outputs.version }}
       DIST_TAG: ${{ needs.validate.outputs.dist_tag }}
       HAPTIC_EXPECTED_TARBALL: .release-artifacts/bloxwap-haptic-${{ needs.validate.outputs.version }}.tgz
       EXPECTED_TARBALL_SHA256: ${{ needs.validate.outputs.tarball_sha256 }}
@@ -134,7 +132,6 @@ jobs:
           sparse-checkout: |
             /.github/scripts/check-publish-auth.mjs
             /.github/scripts/sha256.sh
-            /packages/haptic/package.json
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'

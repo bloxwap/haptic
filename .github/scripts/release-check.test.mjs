@@ -48,6 +48,8 @@ test('publish_npm.yml enforces clean checkout, pinned bun, immutable commit SHA,
   assert.match(workflow, /ref:\s*\$\{\{\s*github\.sha\s*\}\}/);
   assert.match(workflow, /ref:\s*\$\{\{\s*needs\.validate\.outputs\.commit_sha\s*\}\}/);
   assert.doesNotMatch(workflow, /ref:\s*\$\{\{\s*github\.event\.release\.tag_name\s*\}\}/);
-  assert.match(workflow, /\/packages\/haptic\/package\.json/);
+  assert.match(workflow, /\/\.github\/scripts\/check-publish-auth\.mjs/);
+  assert.match(workflow, /\/\.github\/scripts\/sha256\.sh/);
+  assert.doesNotMatch(workflow, /\/packages\/haptic\/package\.json/);
   assert.match(workflow, /bun run coverage/);
 });

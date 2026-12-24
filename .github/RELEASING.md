@@ -9,7 +9,6 @@ Use Node 24 and npm 11.6.1. From a clean checkout:
 ```sh
 bun install --frozen-lockfile
 npm run typecheck
-npm run test:matrix
 npm run size
 npm run pack:check
 npx playwright install chromium webkit
@@ -45,7 +44,7 @@ This local publication uses the signed-in account and its required 2FA flow. Kee
 
 Only the `publish` job in `.github/workflows/publish_npm.yml` runs on GitHub-hosted `ubuntu-24.04`, a narrow exception to the Mac-mini-only runner policy because [npm trusted publishing requires GitHub-hosted runners](https://docs.npmjs.com/trusted-publishers/). Validation and security stay on the minis. Publishing uses Node 24, pinned npm 11.6.1, `contents: read` and `id-token: write`, and `--provenance` through OIDC trusted publishing. It downloads and SHA-256-verifies the exact `npm-package` tarball produced by validation; it does not repack it.
 
-Create the GitHub `npm-release` environment and configure required reviewers in repository settings. The workflow references that environment, but YAML alone does not enable approval protection. Keep the Trusted Publisher for `@bloxwap/haptic` bound to organization **bloxwap**, repository **haptic**, workflow filename **publish_npm.yml**, environment **npm-release**, with direct publishing allowed. Keep the workflow filename unchanged. `@bloxwap/haptic@0.5.0` already published this way with SLSA provenance, and the transitional `NPM_TOKEN` fallback has been removed. The auth check accepts OIDC without a token; token-only commands such as `npm whoami`, collaborator checks, `npm deprecate`, and `npm access` still require separate token authentication.
+Create the GitHub `npm-release` environment and configure required reviewers in repository settings. The workflow references that environment, but YAML alone does not enable approval protection. Keep the Trusted Publisher for `@bloxwap/haptic` bound to organization **bloxwap**, repository **haptic**, workflow filename **publish_npm.yml**, environment **npm-release**, with direct publishing allowed. Keep the workflow filename unchanged. `@bloxwap/haptic@0.5.0` already published this way with SLSA provenance, and the transitional `NPM_TOKEN` fallback has been removed. The auth check requires GitHub Actions OIDC credentials; token-only commands such as `npm whoami`, collaborator checks, `npm deprecate`, and `npm access` still require separate token authentication.
 
 Record verified access, environment protection, and OIDC/provenance evidence in #13. A committed workflow alone does not complete that task.
 
