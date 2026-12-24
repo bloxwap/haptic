@@ -115,3 +115,33 @@ it('ignores prototype-chain intents and impacts safely', async () => {
   expect(facade.impactAsync).not.toHaveBeenCalled();
   expect(facade.notificationAsync).not.toHaveBeenCalled();
 });
+
+it('rejects invalid impacts, wraps minimal thenables and truthy non-thenables, and handles nullish arguments', async () => {
+  const { backend, adapter } = setup();
+  for (const impact of ['__proto__', '', 'toString', null] as unknown as FeedbackEvent['impact'][]) {
+    await adapter.play({ ...event, impact }, preferences);
+  }
+  expect(backend.trigger).not.toHaveBeenCalled();
+
+  await expect(adapter.play(null as unknown as FeedbackEvent, preferences)).resolves.toBeUndefined();
+  await expect(adapter.play(event, null as unknown as FeedbackPreferences)).resolves.toBeUndefined();
+  expect(backend.trigger).not.toHaveBeenCalled();
+  await expect(adapter.play({ ...event, intent: 'cancel' }, null as unknown as FeedbackPreferences)).resolves.toBeUndefined();
+  expect(backend.cancel).toHaveBeenCalledOnce();
+
+  const thenableAdapter = createHapticAdapter({
+    capability: { available: true, mechanism: 'native-haptics', observed: false },
+    trigger: () => ({ then(cb: () => void) { cb(); return undefined; } }) as unknown as Promise<void>,
+    cancel: () => ({ then(cb: () => void) { cb(); return 42; } }) as unknown as Promise<void>,
+    dispose: () => true as unknown as Promise<void>,
+  });
+  const playPromise = thenableAdapter.play(event, preferences);
+  const cancelPromise = thenableAdapter.cancel();
+  const disposePromise = thenableAdapter.dispose();
+  expect(playPromise).toBeInstanceOf(Promise);
+  expect(cancelPromise).toBeInstanceOf(Promise);
+  expect(disposePromise).toBeInstanceOf(Promise);
+  await expect(playPromise).resolves.toBeUndefined();
+  await expect(cancelPromise).resolves.toBeUndefined();
+  await expect(disposePromise).resolves.toBeUndefined();
+});

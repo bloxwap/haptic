@@ -66,4 +66,28 @@ describe('web haptics object', () => {
     expect(vibrate).toHaveBeenCalledTimes(2);
     expect(reads).toHaveBeenCalledTimes(2);
   });
+
+  it('ignores Object.prototype pollution on compiled preset cache and tolerates null/throwing navigator', async () => {
+    const vibrate = vi.fn((_pattern: number[]) => true);
+    vi.stubGlobal('navigator', { vibrate });
+    const { haptics } = await load();
+    Object.defineProperty(Object.prototype, 'warning', { value: 'HIJACKED_PATTERN', configurable: true, writable: true });
+    try {
+      haptics.warning();
+      expect(vibrate).toHaveBeenCalledOnce();
+      expect(Array.isArray(vibrate.mock.calls[0][0])).toBe(true);
+    } finally {
+      delete (Object.prototype as Record<string, unknown>).warning;
+    }
+
+    vi.stubGlobal('navigator', null);
+    expect(() => haptics.selection()).not.toThrow();
+
+    const fresh = await load();
+    vi.stubGlobal('navigator', {
+      vibrate: () => true,
+      get userActivation() { throw new Error('blocked'); },
+    });
+    expect(() => fresh.haptics.selection()).not.toThrow();
+  });
 });

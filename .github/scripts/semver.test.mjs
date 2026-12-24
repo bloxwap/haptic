@@ -36,3 +36,19 @@ test('npm caret, tilde, and comparator ranges', () => {
   assert.throws(() => satisfies('not-a-version', '>=1.0.0'), /Unsupported version:/);
   assert.throws(() => satisfies('1.0.0', '  ||  '), /Empty version range/);
 });
+
+test('semver 2.0 prerelease ordering, fail-closed branch parsing, and integer bounds', () => {
+  assert.equal(satisfies('1.0.0-rc.10', '>=1.0.0-rc.2'), true);
+  assert.equal(satisfies('1.0.0-rc.2', '>=1.0.0-rc.10'), false);
+  assert.equal(satisfies('1.0.0-alpha.beta', '>1.0.0-alpha.1'), true);
+  assert.equal(satisfies('1.0.0-alpha.1', '>1.0.0-alpha'), true);
+  assert.equal(satisfies('1.0.0-beta.2', '<1.0.0-beta.11'), true);
+  assert.equal(satisfies('1.0.0-rc.' + '9'.repeat(40), '>1.0.0-rc.' + '8'.repeat(40)), true);
+
+  assert.throws(() => satisfies('1.0.0', '1.0.0 || INVALID'), /Unsupported version range token/);
+  assert.throws(() => satisfies('1.0.0', '>=2.0.0 INVALID'), /Unsupported version range token/);
+  assert.throws(() => satisfies('1.0.0', '1.0.0 || '), /Empty version range/);
+  assert.throws(() => satisfies('1.0.0', ' || 1.0.0'), /Empty version range/);
+  assert.throws(() => satisfies('1.0.0-alpha..1', '>=1.0.0-alpha.0'), /Unsupported version:/);
+  assert.throws(() => satisfies('9'.repeat(400) + '.0.0', '=' + '8'.repeat(400) + '.0.0'), /Unsupported version:/);
+});

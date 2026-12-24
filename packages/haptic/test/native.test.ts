@@ -72,6 +72,20 @@ describe('default expo-haptics backend', () => {
     expect(expo.selectionAsync).toHaveBeenCalledOnce();
     expect(expo.impactAsync).toHaveBeenCalledWith('heavy');
     expect(expo.notificationAsync).toHaveBeenCalledWith('warning');
+
+    const nonFn = { ...expo, performAndroidHapticsAsync: 'not-a-function' as unknown as typeof expo.performAndroidHapticsAsync };
+    const fallback = createExpoHapticBackend(nonFn, 'android');
+    await fallback.selection();
+    expect(expo.selectionAsync).toHaveBeenCalledTimes(2);
+
+    let receiver: unknown;
+    const bound = {
+      ...expo,
+      performAndroidHapticsAsync: vi.fn(function (this: unknown) { receiver = this; return Promise.resolve(); }),
+    };
+    const androidBackend = createExpoHapticBackend(bound, 'android');
+    await androidBackend.selection();
+    expect(receiver).toBe(bound);
   });
 });
 

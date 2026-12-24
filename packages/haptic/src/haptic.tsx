@@ -67,8 +67,8 @@ export interface HapticTargetProps {
   style?: CSSProperties;
 }
 
-function isOwnTarget(target: Element, root: HTMLSpanElement): boolean {
-  for (let el: Element | null = target; el && el !== root; el = el.parentElement) {
+function isOwnTarget(target: Node, root: HTMLSpanElement): boolean {
+  for (let el: Element | null = target.nodeType === 1 ? (target as Element) : target.parentElement; el && el !== root; el = el.parentElement) {
     if (el.hasAttribute(TARGET)) return false;
   }
   return true;
@@ -359,13 +359,13 @@ export function HapticTarget({
     if (!listenClick) return;
     const root = wrapper.current!;
     const requestFeedback = (event: Event) => {
-      const options = state;
-      const preview = Boolean(options.webHapticsOptions?.debug || options.webHapticsOptions?.showSwitch);
-      if (!preview && typeof navigator.vibrate !== 'function') return;
-      const host = readHost(root, options.nativeSwitch, options.nativeLabel);
-      const target = event.target as Element;
-      if (!host || !host.contains(target) || !isOwnTarget(target, root) || hostDisabled(host)) return;
       try {
+        const options = state;
+        const preview = Boolean(options.webHapticsOptions?.debug || options.webHapticsOptions?.showSwitch);
+        if (!preview && typeof navigator.vibrate !== 'function') return;
+        const host = readHost(root, options.nativeSwitch, options.nativeLabel);
+        const target = event.target as Node | null;
+        if (!host || !host.contains(target) || !isOwnTarget(target!, root) || hostDisabled(host)) return;
         if (preview) {
           options.engine ??= new BrowserFeedback(options.webHapticsOptions);
           void options.engine.trigger(options.feedback, options.triggerOptions).catch(noop);

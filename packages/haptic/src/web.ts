@@ -7,7 +7,7 @@ import { requestVibration } from './vibration';
 
 // Presets compile to the same vibration arrays every time; build each once.
 // navigator.vibrate copies its argument, so reusing the array is safe.
-const compiled: Partial<Record<HapticKind, number[]>> = {};
+const compiled: Partial<Record<HapticKind, number[]>> = /* @__PURE__ */ Object.create(null);
 // Sticky user activation never reverts within a page, so it is read until first seen.
 let activated = false;
 
@@ -18,15 +18,15 @@ let activated = false;
  * callers that need a reason.
  */
 function fire(kind: HapticKind): void {
-  if (!hapticsEnabled() || typeof navigator === 'undefined') return;
-  // iOS WebKit has no Vibration API; <Haptic> covers taps there.
-  if (typeof navigator.vibrate !== 'function') return;
-  if (!activated) {
-    // Calling before any user gesture logs a Chrome intervention warning; skip instead.
-    if (navigator.userActivation?.hasBeenActive === false) return;
-    activated = true;
-  }
+  if (!hapticsEnabled() || typeof navigator === 'undefined' || !navigator) return;
   try {
+    // iOS WebKit has no Vibration API; <Haptic> covers taps there.
+    if (typeof navigator.vibrate !== 'function') return;
+    if (!activated) {
+      // Calling before any user gesture logs a Chrome intervention warning; skip instead.
+      if (navigator.userActivation?.hasBeenActive === false) return;
+      activated = true;
+    }
     requestVibration(compiled[kind] ??= vibrationPattern(kind) as number[]);
   } catch { /* Feedback cannot break the host action. */ }
 }

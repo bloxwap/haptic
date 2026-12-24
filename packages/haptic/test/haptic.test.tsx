@@ -208,6 +208,37 @@ describe('vibration target', () => {
     expect(vibrate).toHaveBeenCalledTimes(1);
   });
 
+  it('handles click events targeting non-Element Text nodes without throwing', () => {
+    const errors = vi.fn();
+    window.addEventListener('error', errors);
+    try {
+      const view = render(<Haptic><button>Tap</button></Haptic>);
+      const textNode = view.getByRole('button').firstChild!;
+      expect(textNode.nodeType).toBe(Node.TEXT_NODE);
+      textNode.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      expect(errors).not.toHaveBeenCalled();
+      expect(vibrate).toHaveBeenCalledOnce();
+      view.unmount();
+
+      vibrate.mockClear();
+      const silence = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const nested = render(
+        <Haptic feedback="heavy">
+          <div>
+            <Haptic feedback="success"><button>Inner text</button></Haptic>
+          </div>
+        </Haptic>,
+      );
+      const innerText = nested.getByRole('button').firstChild!;
+      innerText.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      expect(errors).not.toHaveBeenCalled();
+      expect(vibrate).toHaveBeenCalledExactlyOnceWith([10, 10, 5, 65, 40]);
+      silence.mockRestore();
+    } finally {
+      window.removeEventListener('error', errors);
+    }
+  });
+
   it('updates feedback without recreating the engine on ordinary rerenders', () => {
     function Counter() { const [count, update] = useState(0); return <Haptic webHapticsOptions={{ debug: true }} feedback={count ? 'success' : 'selection'}><button onClick={() => update(count + 1)}>{count}</button></Haptic>; }
     const { getByRole, unmount } = render(<StrictMode><Counter /></StrictMode>);

@@ -139,3 +139,77 @@ it('isolates lane state from Object.prototype pollution during sweep and reset',
   expect(sentinel.token).toBe(99);
   expect(sentinel.trailing).toBe(true);
 });
+
+it('preserves next flight trailing flag when a synchronous thenable settles then throws', async () => {
+  let calls = 0;
+  const second = deferred();
+  let lanes!: ReturnType<typeof createHapticLanes>;
+  const custom: NativeHapticBackend = {
+    selection() {
+      calls++;
+      if (calls === 1) {
+        return {
+          then(done: () => void) {
+            lanes.fire('selection');
+            done();
+            lanes.fire('selection');
+            throw new Error('late throw');
+          },
+        } as unknown as Promise<void>;
+      }
+      return second.promise;
+    },
+    impact: () => Promise.resolve(),
+    notification: () => Promise.resolve(),
+  };
+  lanes = createHapticLanes(() => custom);
+  lanes.fire('selection');
+  second.resolve();
+  await flush();
+  expect(calls).toBe(3);
+});
+
+it('clamps backward clock jumps and expires deadline===0 when falling back to Date.now()', async () => {
+  vi.useRealTimers();
+  const origPerf = globalThis.performance;
+  const origDateNow = Date.now;
+  const origSetTimeout = globalThis.setTimeout;
+  const origClearTimeout = globalThis.clearTimeout;
+  const scheduled: Array<{ delay: number; fn: () => void }> = [];
+  let fakeNow = 1_700_000_000_000;
+  vi.stubGlobal('performance', undefined);
+  Date.now = () => fakeNow;
+  (globalThis as unknown as { setTimeout: unknown }).setTimeout = (fn: () => void, delay: number) => {
+    const entry = { delay, fn };
+    scheduled.push(entry);
+    return entry;
+  };
+  (globalThis as unknown as { clearTimeout: unknown }).clearTimeout = (id: { delay: number; fn: () => void }) => {
+    const index = scheduled.indexOf(id);
+    if (index >= 0) scheduled.splice(index, 1);
+  };
+  try {
+    const hung = new Promise<void>(() => {});
+    const lanes = createHapticLanes(() => backend(() => hung));
+    lanes.fire('selection');
+    await Promise.resolve();
+    fakeNow -= 3_600_000;
+    scheduled.shift()?.fn();
+    expect(scheduled).toHaveLength(1);
+    expect(scheduled[0].delay).toBe(1000);
+
+    scheduled.length = 0;
+    const lanesZero = createHapticLanes(() => backend(() => hung));
+    fakeNow = -1000;
+    lanesZero.fire('selection');
+    await Promise.resolve();
+    fakeNow = 5000;
+    scheduled.shift()?.fn();
+    expect(scheduled).toHaveLength(0);
+  } finally {
+    vi.stubGlobal('performance', origPerf);
+    Date.now = origDateNow;
+    globalThis.setTimeout = origSetTimeout;
+    globalThis.clearTimeout = origClearTimeout;
+  }
+});

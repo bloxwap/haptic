@@ -315,3 +315,71 @@ it('shares one ref-counted preview label, AudioContext, noise buffer, and GainNo
   expect(frames.size).toBe(0);
   expect(contexts[0].state).toBe('closed');
 });
+
+it('contains vibration errors, AudioContext constructor errors, missing body, mutated options, and NaN rAF timestamps', async () => {
+  const { BrowserFeedback } = await import('../src/preview');
+
+  // 1. Throwing navigator.vibrate and absent navigator still allow visual preview to run cleanly.
+  const frames = trackFrames();
+  vi.stubGlobal('AudioContext', undefined);
+  setVibrate(() => { throw new Error('blocked'); });
+  const withThrowVibrate = new BrowserFeedback({ showSwitch: true });
+  await expect(withThrowVibrate.trigger('selection')).resolves.toBeUndefined();
+  expect(engineLabel()).not.toBeNull();
+  expect(frames.size).toBeGreaterThan(0);
+  withThrowVibrate.destroy();
+
+  const savedNav = globalThis.navigator;
+  vi.stubGlobal('navigator', undefined);
+  const withoutNav = new BrowserFeedback(null as unknown as undefined);
+  await expect(withoutNav.trigger('selection')).resolves.toBeUndefined();
+  withoutNav.destroy();
+  vi.stubGlobal('navigator', savedNav);
+  setVibrate(undefined);
+
+  // 2. Throwing AudioContext constructor resolves cleanly; debug-only skips frames while showSwitch keeps visual preview.
+  vi.stubGlobal('AudioContext', class { constructor() { throw new Error('AudioContext limit exceeded'); } });
+  const debugOnly = new BrowserFeedback({ debug: true });
+  await expect(debugOnly.trigger('selection')).resolves.toBeUndefined();
+  expect(frames.size).toBe(0);
+  debugOnly.destroy();
+
+  const debugAndSwitch = new BrowserFeedback({ debug: true, showSwitch: true });
+  await expect(debugAndSwitch.trigger('selection')).resolves.toBeUndefined();
+  expect(frames.size).toBeGreaterThan(0);
+  debugAndSwitch.destroy();
+  expect(frames.size).toBe(0);
+  vi.stubGlobal('AudioContext', undefined);
+
+  // 3. Mutating options after construction cannot leak visibleHolders.
+  const opts = { showSwitch: true };
+  const a = new BrowserFeedback(opts);
+  const b = new BrowserFeedback({ showSwitch: true });
+  await a.trigger(100);
+  await b.trigger(100);
+  opts.showSwitch = false;
+  a.destroy();
+  b.destroy();
+  const c = new BrowserFeedback({ debug: true });
+  await c.trigger(100);
+  expect((engineLabel() as HTMLLabelElement).hidden).toBe(true);
+  c.destroy();
+
+  // 4. Null document.body returns cleanly without throwing.
+  const bodySpy = vi.spyOn(document, 'body', 'get').mockReturnValue(null as unknown as HTMLElement);
+  const noBody = new BrowserFeedback({ showSwitch: true });
+  await expect(noBody.trigger('selection')).resolves.toBeUndefined();
+  noBody.destroy();
+  bodySpy.mockRestore();
+
+  // 5. NaN rAF timestamp terminates the animation loop immediately.
+  const callbacks: FrameRequestCallback[] = [];
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { callbacks.push(cb); return callbacks.length; });
+  vi.stubGlobal('cancelAnimationFrame', vi.fn());
+  const nanEngine = new BrowserFeedback({ showSwitch: true });
+  await nanEngine.trigger(50);
+  expect(callbacks).toHaveLength(1);
+  callbacks.shift()!(NaN);
+  expect(callbacks).toHaveLength(0);
+  nanEngine.destroy();
+});
