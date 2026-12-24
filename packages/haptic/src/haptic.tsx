@@ -4,7 +4,7 @@ import {
   createElement, Fragment, isValidElement, memo, useEffect, useId, useLayoutEffect, useRef, useState,
   type CSSProperties, type MouseEvent, type PointerEvent, type ReactElement,
 } from 'react';
-import type { HapticInput, TriggerOptions, WebHapticsOptions } from 'web-haptics';
+import type { HapticInput, TriggerOptions, WebHapticsOptions } from './types';
 import { BrowserFeedback } from './preview';
 import { useIOSNativeHapticsWhen } from './platform';
 import type { FeedbackPreferences } from './feedback';

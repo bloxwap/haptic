@@ -2,12 +2,21 @@
 
 import { hapticsEnabled } from './gate';
 import { createHapticsApi, type HapticKind, type HapticsApi } from './kinds';
-import { vibrationPattern } from './trigger';
 import { requestVibration } from './vibration';
 
-// Presets compile to the same vibration arrays every time; build each once.
-// navigator.vibrate copies its argument, so reusing the array is safe.
-const compiled: Partial<Record<HapticKind, number[]>> = /* @__PURE__ */ Object.create(null);
+// Precompiled vibration arrays for the seven HapticKind cues so importing `haptics`
+// or `useHaptics` does not pull in `prepareFeedback` or the full preset table.
+// navigator.vibrate copies its argument, so reusing each array is safe.
+// test/web-haptics-api.test.ts checks exact parity against triggerHaptic().
+const compiled: Record<HapticKind, number[]> = {
+  selection: [2, 6],
+  light: [6, 9],
+  medium: [14, 6, 4, 1],
+  heavy: [35],
+  success: [10, 10, 5, 65, 40],
+  warning: [16, 4, 16, 104, 12, 8, 12, 8],
+  error: [18, 2, 18, 42, 18, 2, 18, 42, 18, 2, 18, 2],
+};
 // Sticky user activation never reverts within a page, so it is read until first seen.
 let activated = false;
 
@@ -27,7 +36,7 @@ function fire(kind: HapticKind): void {
       if (navigator.userActivation?.hasBeenActive === false) return;
       activated = true;
     }
-    requestVibration(compiled[kind] ??= vibrationPattern(kind) as number[]);
+    requestVibration(compiled[kind]);
   } catch { /* Feedback cannot break the host action. */ }
 }
 

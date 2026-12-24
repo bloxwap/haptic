@@ -1,6 +1,6 @@
 "use client";
 
-import type { HapticInput, TriggerOptions, Vibration } from 'web-haptics';
+import type { HapticInput, TriggerOptions, Vibration } from './types';
 import type { HapticCapability } from './feedback';
 import { isIOSWebKitWithoutVibration } from './platform';
 import { defaultPatterns } from './presets';

@@ -18,7 +18,7 @@
 - **Opt-in iOS physical-tap ticks.** With `iosPhysicalTap`, physical taps on eligible iOS buttons and links can trigger the native system tick, while vibration-capable browsers use the Vibration API with pattern and intensity support.
 - **Platform-free HIG semantic feedback.** `@bloxwap/haptic/feedback` exports semantic feedback adapters for Bloxwap Human Interface Guidelines without importing React, DOM, Web Audio, Expo, or React Native.
 - **Server-safe rendering.** Preserves its `"use client"` boundary on the root entry, works with SSR and hydration, and ships ESM and CommonJS builds with TypeScript declarations.
-- **Independently written wrapper.** Local encoding, vibration ownership, and preview lifecycle with `web-haptics` (`0.0.6`) as a declared dependency.
+- **Independently written, zero-dependency wrapper.** Local encoding, vibration ownership, and preview lifecycle with `web-haptics` (`0.0.6`)-compatible types and presets.
 
 ## Installation
 
@@ -110,7 +110,7 @@ See the [HIG integration guide](https://bloxwap.github.io/haptic/docs/hig/) for 
 | `@bloxwap/haptic/native` | React Native / Expo | `haptics`, `useHaptics`, `hapticsEnabled`, `setHapticsEnabled`, `subscribeHapticsEnabled`, `installHapticBackend`, `createExpoHapticBackend`, and types `HapticKind`, `HapticsApi`, `NativeHapticBackend`, and `ExpoHapticsModule`. |
 | `@bloxwap/haptic/feedback` | Platform-free | `semanticHaptics`, `createHapticAdapter`, `createNativeHapticAdapter`, and types `FeedbackIntent`, `FeedbackEvent`, `FeedbackPreferences`, `HapticCapability`, `SemanticHaptic`, and `HapticBackend`. |
 
-The wrapper and platform code are independently written; feedback types and preset definitions remain compatible with the declared `web-haptics` (`0.0.6`) dependency. Encoding, vibration ownership, and preview lifecycle are implemented locally.
+The wrapper and platform code are independently written with zero runtime dependencies; feedback types and preset definitions remain compatible with `web-haptics` (`0.0.6`). Encoding, vibration ownership, and preview lifecycle are implemented locally.
 
 `useIOSNativeHaptics()` returns the detected routing value on the first client-only render. It returns `false` on the server and during the first hydration render, then resolves client routing after hydration. For Next.js, place interactive usage in a client component; the root entry preserves its `"use client"` directive and renders safely through React SSR.
 

@@ -96,7 +96,7 @@ import type {
 - `TriggerOptions`: `{ intensity?: number }`.
 - `WebHapticsOptions`: `{ debug?: boolean; showSwitch?: boolean }`.
 
-Feedback types come from the retained `web-haptics` dependency. All timings use milliseconds, rounded down to whole milliseconds. Both the component and imperative API accept at most 64 events (128 alternating numeric entries), 1,024 encoded segments and 10 seconds including delays. Oversized input is rejected as `invalid-input`; each vibration duration is capped at 1,000 ms. Browser-specific truncation may impose tighter limits.
+Feedback types match the `web-haptics` (`0.0.6`) structural contract without requiring `web-haptics` at runtime. All timings use milliseconds, rounded down to whole milliseconds. Both the component and imperative API accept at most 64 events (128 alternating numeric entries), 1,024 encoded segments and 10 seconds including delays. Oversized input is rejected as `invalid-input`; each vibration duration is capped at 1,000 ms. Browser-specific truncation may impose tighter limits.
 
 ## Lifecycle and events
 

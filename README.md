@@ -18,7 +18,7 @@
 - **Opt-in iOS physical-tap ticks.** With `iosPhysicalTap`, physical taps on eligible iOS buttons and links can trigger the native system tick, while vibration-capable browsers use the Vibration API with pattern and intensity support.
 - **Platform-free HIG semantic feedback.** `@bloxwap/haptic/feedback` exports semantic feedback adapters for Bloxwap Human Interface Guidelines without importing React, DOM, Web Audio, Expo, or React Native.
 - **Server-safe rendering.** Preserves its `"use client"` boundary on the root entry, works with SSR and hydration, and ships ESM and CommonJS builds with TypeScript declarations.
-- **Independently written wrapper.** Local encoding, vibration ownership, and preview lifecycle with `web-haptics` (`0.0.6`) as a declared dependency.
+- **Independently written, zero-dependency wrapper.** Local encoding, vibration ownership, and preview lifecycle with `web-haptics` (`0.0.6`)-compatible types and presets.
 
 ## Installation
 

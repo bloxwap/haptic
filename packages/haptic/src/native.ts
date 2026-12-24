@@ -60,7 +60,7 @@ const lanes = /* @__PURE__ */ createHapticLanes(defaultBackend);
  * Cross-platform imperative haptics. On iOS and Android this drives
  * `expo-haptics` through per-cue lanes that collapse bursts.
  */
-export const haptics: HapticsApi = /* @__PURE__ */ createHapticsApi(lanes.fire);
+export const haptics: HapticsApi = /* @__PURE__ */ (() => createHapticsApi(lanes.fire))();
 
 /** Return the stable `haptics` object. Safe to call outside React; never re-renders. */
 export function useHaptics(): HapticsApi {

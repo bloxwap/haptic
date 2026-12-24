@@ -1,7 +1,5 @@
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
-import { BloxwapSans } from '@bloxwap/font/sans';
-import { BloxwapMono } from '@bloxwap/font/mono';
 import { Provider } from '@/components/provider';
 import { asset, canonical, siteName } from '@/lib/site';
 import './global.css';
@@ -23,7 +21,7 @@ export const metadata: Metadata = {
   title: { default: defaultTitle, template: `%s · ${siteName}` },
   description,
   alternates: { canonical: canonical('/') },
-  icons: { icon: [{ url: asset('/icon.svg'), type: 'image/svg+xml' }] },
+  icons: { icon: [{ url: asset('/logos/bloxwap-icon-green.svg'), type: 'image/svg+xml' }] },
   openGraph: {
     title: defaultTitle,
     description,
@@ -43,5 +41,5 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
-  return <html lang="en" dir="ltr" className={`${BloxwapSans.variable} ${BloxwapMono.variable} dark`} style={{ colorScheme: 'dark' }} suppressHydrationWarning><body className="flex min-h-screen flex-col antialiased"><a id="docs-skip-link" href="#main-content" className="hig-button skip-link" data-intent="primary">Skip to content</a><Provider>{children}</Provider></body></html>;
+  return <html lang="en" dir="ltr" className="dark" style={{ colorScheme: 'dark' }} suppressHydrationWarning><body className="flex min-h-screen flex-col antialiased"><a id="docs-skip-link" href="#main-content" className="hig-button skip-link" data-intent="primary">Skip to content</a><Provider>{children}</Provider></body></html>;
 }

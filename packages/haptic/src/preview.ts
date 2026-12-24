@@ -1,4 +1,4 @@
-import type { HapticInput, TriggerOptions, WebHapticsOptions } from 'web-haptics';
+import type { HapticInput, TriggerOptions, WebHapticsOptions } from './types';
 import { prepareFeedback, type FeedbackPulse } from './trigger';
 import { cancelVibration, requestVibration } from './vibration';
 

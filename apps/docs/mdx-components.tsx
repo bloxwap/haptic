@@ -2,18 +2,6 @@ import defaults from 'fumadocs-ui/mdx';
 import type { MDXComponents } from 'mdx/types';
 import type { ComponentProps, ReactNode } from 'react';
 import { Callout as HIGCallout } from '@bloxwap/hig/react/status';
-import dynamic from 'next/dynamic';
-
-const DynamicInteractionDemo = dynamic(() => import('@/components/interaction-demo').then(module => module.InteractionDemo));
-const DynamicImperativeDemo = dynamic(() => import('@/components/imperative-demo').then(module => module.ImperativeDemo));
-
-function InteractionDemo() {
-  return <DynamicInteractionDemo />;
-}
-
-function ImperativeDemo() {
-  return <DynamicImperativeDemo />;
-}
 
 const severity = { info: 'info', note: 'note', idea: 'tip', success: 'success', warn: 'warning', warning: 'warning', error: 'error' } as const;
 
@@ -27,5 +15,5 @@ function Table(props: ComponentProps<'table'>) {
 }
 
 export function getMDXComponents(components: MDXComponents = {}): MDXComponents {
-  return { ...defaults, table: Table, Callout, InteractionDemo, ImperativeDemo, ...components };
+  return { ...defaults, table: Table, Callout, ...components };
 }
