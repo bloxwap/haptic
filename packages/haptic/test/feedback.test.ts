@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { createNativeHapticAdapter, createHapticAdapter, semanticHaptics, type FeedbackEvent, type FeedbackPreferences, type SemanticHaptic } from '../src/feedback';
+import { createNativeHapticAdapter, createHapticAdapter, semanticHaptics, type FeedbackEvent, type FeedbackPreferences, type HapticBackend, type SemanticHaptic } from '../src/feedback';
 const event: FeedbackEvent = { id: '1', source: 'save', intent: 'activate', origin: 'keyboard' };
 const preferences: FeedbackPreferences = { version: 1, haptics: true, sound: false, volume: 0, motion: false };
 function setup() {
@@ -144,4 +144,12 @@ it('rejects invalid impacts, wraps minimal thenables and truthy non-thenables, a
   await expect(playPromise).resolves.toBeUndefined();
   await expect(cancelPromise).resolves.toBeUndefined();
   await expect(disposePromise).resolves.toBeUndefined();
+
+  const missingCap = createHapticAdapter({
+    capability: undefined as unknown as HapticBackend['capability'],
+    trigger: vi.fn(), cancel: vi.fn(), dispose: vi.fn(),
+  });
+  await expect(missingCap.play(event, preferences)).resolves.toBeUndefined();
+  await expect(adapter.play({ get intent() { throw new Error('boom'); } } as unknown as FeedbackEvent, preferences)).resolves.toBeUndefined();
+  await expect(adapter.play(event, { get haptics() { throw new Error('boom'); } } as unknown as FeedbackPreferences)).resolves.toBeUndefined();
 });

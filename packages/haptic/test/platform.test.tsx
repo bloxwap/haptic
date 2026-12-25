@@ -107,4 +107,16 @@ describe('platform contract', () => {
     expect(result.current).toBe(false);
     render(<Haptic><button>Safe</button></Haptic>);
   });
+
+  it('returns false without throwing on hostile or malformed navigator objects', () => {
+    expect(isIOSWebKitWithoutVibration({ platform: Symbol('p'), userAgent: 'AppleWebKit' } as unknown as Navigator)).toBe(false);
+    expect(isIOSWebKitWithoutVibration({ platform: 'iPhone', userAgent: Symbol('ua') } as unknown as Navigator)).toBe(false);
+    expect(isIOSWebKitWithoutVibration({ platform: 'MacIntel', maxTouchPoints: Symbol('m'), userAgent: 'AppleWebKit' } as unknown as Navigator)).toBe(false);
+    expect(isIOSWebKitWithoutVibration({ get vibrate() { throw new Error('blocked'); } } as unknown as Navigator)).toBe(false);
+    expect(isIOSWebKitWithoutVibration({ get platform() { throw new Error('blocked'); } } as unknown as Navigator)).toBe(false);
+    expect(isIOSWebKitWithoutVibration({ platform: 'iPhone', get userAgent() { throw new Error('blocked'); } } as unknown as Navigator)).toBe(false);
+    vi.stubGlobal('navigator', { get vibrate() { throw new Error('blocked'); } });
+    const { result } = renderHook(useIOSNativeHaptics);
+    expect(result.current).toBe(false);
+  });
 });

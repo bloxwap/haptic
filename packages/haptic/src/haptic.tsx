@@ -92,9 +92,9 @@ function isPhysicalTarget(host: Element): host is HTMLElement {
 }
 
 /** The single rendered host, or null when the child rendered no element or more than one node. */
-function readHost(root: HTMLSpanElement, nativeSwitch: HTMLInputElement | null, nativeLabel: HTMLLabelElement | null): Element | null {
+function readHost(root: HTMLSpanElement | null, nativeSwitch: HTMLInputElement | null, nativeLabel: HTMLLabelElement | null): Element | null {
   let host: Element | null = null;
-  for (let node = root.firstChild; node; node = node.nextSibling) {
+  for (let node = root?.firstChild; node; node = node.nextSibling) {
     if (node === nativeSwitch || node === nativeLabel || node.nodeType === 8) continue;
     if (host || node.nodeType !== 1) return null;
     host = node as Element;
@@ -215,7 +215,7 @@ interface TargetState {
 
 function resolveActive(wrapper: { current: HTMLSpanElement | null }, state: TargetState, event: MouseEvent, clear: boolean): HTMLElement | null {
   event.stopPropagation();
-  const host = readHost(wrapper.current!, state.nativeSwitch, state.nativeLabel);
+  const host = readHost(wrapper.current, state.nativeSwitch, state.nativeLabel);
   const canceled = state.gesture?.canceled;
   if (clear) state.gesture = null;
   if (!host || !isPhysicalTarget(host) || canceled || hostDisabled(host)) {
@@ -230,7 +230,7 @@ function createOverlayHandlers(wrapper: { current: HTMLSpanElement | null }, sta
   return {
     setSwitch(el) { if (el) overlayNodes.add(el); state.nativeSwitch = el; },
     setLabel(el) { if (el) overlayNodes.add(el); state.nativeLabel = el; },
-    focusHost() { const host = readHost(wrapper.current!, state.nativeSwitch, state.nativeLabel); if (host && isPhysicalTarget(host)) host.focus({ preventScroll: true }); },
+    focusHost() { const host = readHost(wrapper.current, state.nativeSwitch, state.nativeLabel); if (host && isPhysicalTarget(host)) host.focus({ preventScroll: true }); },
     guardLabel(event) { resolveActive(wrapper, state, event, false); },
     activateHost(event) {
       const host = resolveActive(wrapper, state, event, true);

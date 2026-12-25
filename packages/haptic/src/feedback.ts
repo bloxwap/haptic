@@ -40,15 +40,17 @@ export function createHapticAdapter(backend: HapticBackend) {
     capability: backend.capability,
     play(event: FeedbackEvent, preferences: FeedbackPreferences): Promise<void> {
       if (disposed || !event) return RESOLVED;
-      if (event.intent === 'cancel') return attempt(() => backend.cancel());
-      if (background || !backend.capability.available || !preferences?.haptics || event.cancelled || event.disabled || event.busy || event.suppressed) return RESOLVED;
-      const cue = Object.prototype.hasOwnProperty.call(semanticHaptics, event.intent)
-        ? semanticHaptics[event.intent]
-        : null;
-      if (!cue) return RESOLVED;
-      const impact = event.impact;
-      if (impact !== undefined && impact !== 'light' && impact !== 'medium' && impact !== 'heavy') return RESOLVED;
-      return attempt(() => backend.trigger(impact ?? cue));
+      return attempt(() => {
+        if (event.intent === 'cancel') return backend.cancel();
+        if (background || !backend.capability.available || !preferences?.haptics || event.cancelled || event.disabled || event.busy || event.suppressed) return;
+        const cue = Object.prototype.hasOwnProperty.call(semanticHaptics, event.intent)
+          ? semanticHaptics[event.intent]
+          : null;
+        if (!cue) return;
+        const impact = event.impact;
+        if (impact !== undefined && impact !== 'light' && impact !== 'medium' && impact !== 'heavy') return;
+        return backend.trigger(impact ?? cue);
+      });
     },
     cancel(): Promise<void> {
       return disposed ? RESOLVED : attempt(() => backend.cancel());

@@ -427,6 +427,25 @@ describe('native iOS target', () => {
     fireEvent.click(label); expect(action).not.toHaveBeenCalled();
   });
 
+  it('ignores late overlay focus or click events after unmount when wrapper ref is null', () => {
+    ios(); const action = vi.fn();
+    const view = render(<Haptic iosPhysicalTap><button onClick={action}>Tap</button></Haptic>);
+    const input = view.container.querySelector<HTMLInputElement>('input[switch]')!;
+    const label = auxiliary(view.container);
+    const inputPropsKey = Object.keys(input).find(key => key.startsWith('__reactProps'))!;
+    const labelPropsKey = Object.keys(label).find(key => key.startsWith('__reactProps'))!;
+    const inputProps = (input as unknown as Record<string, { onFocus: () => void; onClick: (event: unknown) => void }>)[inputPropsKey];
+    const labelProps = (label as unknown as Record<string, { onClick: (event: unknown) => void }>)[labelPropsKey];
+    view.unmount();
+    const stopPropagation = vi.fn();
+    const preventDefault = vi.fn();
+    expect(() => inputProps.onFocus()).not.toThrow();
+    expect(() => inputProps.onClick({ stopPropagation, preventDefault })).not.toThrow();
+    expect(() => labelProps.onClick({ stopPropagation, preventDefault })).not.toThrow();
+    expect(preventDefault).toHaveBeenCalledTimes(2);
+    expect(action).not.toHaveBeenCalled();
+  });
+
   it('does not turn pointer sequences into actions', () => {
     ios(); const action = vi.fn();
     const view = render(<Haptic iosPhysicalTap><button onClick={action}>Scroll</button></Haptic>);
