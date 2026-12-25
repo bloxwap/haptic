@@ -1,4 +1,4 @@
-import type { HapticInput, TriggerOptions, WebHapticsOptions } from 'web-haptics';
+import type { HapticInput, TriggerOptions, WebHapticsOptions } from './types';
 import { prepareFeedback, type FeedbackPulse } from './trigger';
 import { cancelVibration, requestVibration } from './vibration';
 
@@ -27,30 +27,44 @@ export class BrowserFeedback {
   private frame: number | undefined;
   private hasDom = false;
   private hasAudio = false;
-  constructor(private readonly options: WebHapticsOptions = {}) {}
+  private readonly debug: boolean;
+  private readonly showSwitch: boolean;
+  constructor(options?: WebHapticsOptions) {
+    this.debug = Boolean(options?.debug);
+    this.showSwitch = Boolean(options?.showSwitch);
+  }
 
   trigger(input: HapticInput, options?: TriggerOptions): Promise<void> {
     if (this.disposed) return RESOLVED;
-    const preview = Boolean(this.options.debug || this.options.showSwitch);
+    const preview = this.debug || this.showSwitch;
     const feedback = prepareFeedback(input, options);
     if (!feedback || !feedback.hasPulse) return RESOLVED;
     this.stopPreview();
     const generation = this.generation;
-    if (typeof navigator.vibrate === 'function') requestVibration(feedback.pattern, this);
+    try {
+      if (typeof navigator.vibrate === 'function') requestVibration(feedback.pattern, this);
+    } catch { /* Vibration failure cannot block preview or host actions. */ }
     if (!preview) return RESOLVED;
     return this.startPreview(feedback.events, generation);
   }
 
   private async startPreview(events: FeedbackPulse[], generation: number): Promise<void> {
     const checkbox = this.ensureDOM();
-    if (this.options.debug && typeof AudioContext !== 'undefined') {
-      sharedAudio ??= new AudioContext();
-      if (!this.hasAudio) {
-        this.hasAudio = true;
-        audioHolders++;
+    if (!checkbox) return;
+    if (this.debug && typeof AudioContext !== 'undefined') {
+      try {
+        sharedAudio ??= new AudioContext();
+      } catch {
+        if (!this.showSwitch) return;
       }
-      if (sharedAudio.state === 'suspended') {
-        try { await sharedAudio.resume(); } catch { return; }
+      if (sharedAudio) {
+        if (!this.hasAudio) {
+          this.hasAudio = true;
+          audioHolders++;
+        }
+        if (sharedAudio.state === 'suspended') {
+          try { await sharedAudio.resume(); } catch { return; }
+        }
       }
     }
     // resume() can finish after cancel, replacement, disabling, or unmount.
@@ -60,9 +74,10 @@ export class BrowserFeedback {
     this.run(events, generation, checkbox);
   }
 
-  private ensureDOM(): HTMLInputElement {
+  private ensureDOM(): HTMLInputElement | null {
     if (!this.hasDom) {
       if (!sharedLabel) {
+        if (!document.body) return null;
         const label = document.createElement('label');
         label.textContent = 'Haptic feedback';
         label.dataset.hapticPreview = '';
@@ -77,7 +92,7 @@ export class BrowserFeedback {
       }
       this.hasDom = true;
       domHolders++;
-      if (this.options.showSwitch) visibleHolders++;
+      if (this.showSwitch) visibleHolders++;
       sharedLabel.hidden = visibleHolders === 0;
     }
     return sharedCheckbox!;
@@ -120,7 +135,7 @@ export class BrowserFeedback {
       if (this.disposed || generation !== this.generation) return;
       this.frame = undefined;
       const time = now - start;
-      if (time >= elapsed) {
+      if (!(time < elapsed)) {
         activePreview = undefined;
         return;
       }
@@ -150,7 +165,7 @@ export class BrowserFeedback {
     this.cancel();
     if (this.hasDom) {
       this.hasDom = false;
-      if (this.options.showSwitch) visibleHolders--;
+      if (this.showSwitch) visibleHolders--;
       if (--domHolders === 0) {
         sharedLabel!.remove();
         sharedLabel = sharedCheckbox = undefined;

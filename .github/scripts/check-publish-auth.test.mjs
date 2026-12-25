@@ -3,13 +3,21 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-test('check-publish-auth fails closed without a token and does not print secrets', () => {
-  const script = fileURLToPath(new URL('check-publish-auth.mjs', import.meta.url));
-  const env = { ...process.env, NODE_AUTH_TOKEN: '', NPM_TOKEN: '', ACTIONS_ID_TOKEN_REQUEST_URL: '', ACTIONS_ID_TOKEN_REQUEST_TOKEN: '' };
+const script = fileURLToPath(new URL('check-publish-auth.mjs', import.meta.url));
+
+test('check-publish-auth fails closed without OIDC credentials and does not print secrets', () => {
+  const env = {
+    ...process.env,
+    NODE_AUTH_TOKEN: 'npm_secretfallbacktoken1234',
+    NPM_TOKEN: 'npm_secretfallbacktoken5678',
+    ACTIONS_ID_TOKEN_REQUEST_URL: '',
+    ACTIONS_ID_TOKEN_REQUEST_TOKEN: '',
+  };
   const result = spawnSync(process.execPath, [script], { encoding: 'utf8', env });
+  const output = `${result.stdout}\n${result.stderr}`;
   assert.notEqual(result.status, 0);
-  assert.match(`${result.stdout}\n${result.stderr}`, /NPM_TOKEN is missing/);
-  assert.doesNotMatch(`${result.stdout}\n${result.stderr}`, /npm_[A-Za-z0-9]{8,}/);
+  assert.match(output, /OIDC credentials are missing/);
+  assert.doesNotMatch(output, /npm_[A-Za-z0-9]{8,}/);
 });
 
 for (const [url, token, succeeds] of [
@@ -18,10 +26,12 @@ for (const [url, token, succeeds] of [
   ['', 'test-oidc-secret', false],
 ]) {
   test(`check-publish-auth requires both OIDC variables (URL=${Boolean(url)}, token=${Boolean(token)})`, () => {
-    const script = fileURLToPath(new URL('check-publish-auth.mjs', import.meta.url));
     const env = {
-      ...process.env, NODE_AUTH_TOKEN: '', NPM_TOKEN: '',
-      ACTIONS_ID_TOKEN_REQUEST_URL: url, ACTIONS_ID_TOKEN_REQUEST_TOKEN: token,
+      ...process.env,
+      NODE_AUTH_TOKEN: '',
+      NPM_TOKEN: '',
+      ACTIONS_ID_TOKEN_REQUEST_URL: url,
+      ACTIONS_ID_TOKEN_REQUEST_TOKEN: token,
     };
     const result = spawnSync(process.execPath, [script], { encoding: 'utf8', env });
     const output = `${result.stdout}\n${result.stderr}`;
@@ -30,7 +40,7 @@ for (const [url, token, succeeds] of [
       assert.match(output, /::notice::.*npm trusted publishing/);
     } else {
       assert.notEqual(result.status, 0);
-      assert.match(output, /NPM_TOKEN is missing/);
+      assert.match(output, /OIDC credentials are missing/);
     }
     assert.doesNotMatch(output, /test-oidc-secret/);
   });

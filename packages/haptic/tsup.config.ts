@@ -6,9 +6,9 @@ const shared: Options = {
   dts: true,
   // The build script empties dist once; the two configs run concurrently.
   clean: false,
-  sourcemap: true,
+  sourcemap: Boolean(process.env.SOURCEMAP),
   splitting: false,
-  external: ['react', 'react-dom', 'web-haptics', 'expo-haptics', 'react-native'],
+  external: ['react', 'react-dom', 'expo-haptics', 'react-native'],
 };
 
 // Separate configs keep every entry and declaration file self-contained: web

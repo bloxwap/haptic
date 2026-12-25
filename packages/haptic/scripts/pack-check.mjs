@@ -85,8 +85,13 @@ try {
   };
   const manifest = JSON.parse(readPacked('package.json'));
   if (manifest.name !== '@bloxwap/haptic' || manifest.publishConfig.access !== 'public') throw new Error('Incorrect publication identity.');
-  if (Object.keys(manifest.dependencies).join(',') !== 'web-haptics') throw new Error('Unexpected runtime dependencies.');
-  if (manifest.dependencies['web-haptics'] !== '0.0.6') throw new Error('Unexpected feedback engine version.');
+  if (Object.keys(manifest.dependencies ?? {}).length !== 0) throw new Error(`Unexpected runtime dependencies: ${Object.keys(manifest.dependencies ?? {}).join(', ')}`);
+  for (const dtsPath of ['dist/index.d.ts', 'dist/index.d.cts', 'dist/native.d.ts', 'dist/native.d.cts', 'dist/feedback.d.ts', 'dist/feedback.d.cts']) {
+    if (/['"]web-haptics['"]/.test(readPacked(dtsPath))) throw new Error(`${dtsPath} must not reference web-haptics.`);
+  }
+  for (const jsPath of ['dist/index.js', 'dist/index.cjs', 'dist/native.js', 'dist/native.cjs', 'dist/feedback.js', 'dist/feedback.cjs']) {
+    if (/\/\/# sourceMappingURL=/.test(readPacked(jsPath))) throw new Error(`${jsPath} must not emit a dangling sourceMappingURL comment.`);
+  }
   for (const [path, required] of [['dist/index.js', true], ['dist/index.cjs', true], ['dist/feedback.js', false], ['dist/feedback.cjs', false], ['dist/native.js', false], ['dist/native.cjs', false]]) {
     const directives = leadingDirectives(readPacked(path));
     const hasClient = directives.includes('use client');

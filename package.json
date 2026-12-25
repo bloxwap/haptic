@@ -25,6 +25,7 @@
     "docs:dev": "bun run --cwd apps/docs dev",
     "docs:build": "bun run --cwd apps/docs build",
     "docs:check": "bun run --cwd apps/docs check",
+    "docs:check:snippets": "bun run --cwd apps/docs check:snippets",
     "docs:preview": "bun run --cwd apps/docs preview",
     "docs:smoke": "bun run --cwd apps/docs smoke",
     "lint": "node .github/scripts/hig-check.mjs && node .github/scripts/workspace-haptic-check.mjs && git diff --check",

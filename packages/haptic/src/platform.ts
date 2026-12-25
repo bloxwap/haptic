@@ -6,10 +6,15 @@ import { useSyncExternalStore } from 'react';
 export function isIOSWebKitWithoutVibration(
   navigatorLike: Navigator | undefined = typeof navigator === 'undefined' ? undefined : navigator,
 ): boolean {
-  if (!navigatorLike || typeof navigatorLike.vibrate === 'function') return false;
-  const appleMobile = /iPhone|iPad|iPod/.test(navigatorLike.platform) ||
-    (navigatorLike.platform === 'MacIntel' && navigatorLike.maxTouchPoints > 1);
-  return appleMobile && /AppleWebKit/.test(navigatorLike.userAgent);
+  if (!navigatorLike) return false;
+  try {
+    if (typeof navigatorLike.vibrate === 'function') return false;
+    const appleMobile = /iPhone|iPad|iPod/.test(navigatorLike.platform) ||
+      (navigatorLike.platform === 'MacIntel' && navigatorLike.maxTouchPoints > 1);
+    return appleMobile && /AppleWebKit/.test(navigatorLike.userAgent);
+  } catch {
+    return false;
+  }
 }
 
 const noopSubscribe = () => () => {};

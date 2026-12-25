@@ -208,6 +208,37 @@ describe('vibration target', () => {
     expect(vibrate).toHaveBeenCalledTimes(1);
   });
 
+  it('handles click events targeting non-Element Text nodes without throwing', () => {
+    const errors = vi.fn();
+    window.addEventListener('error', errors);
+    try {
+      const view = render(<Haptic><button>Tap</button></Haptic>);
+      const textNode = view.getByRole('button').firstChild!;
+      expect(textNode.nodeType).toBe(Node.TEXT_NODE);
+      textNode.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      expect(errors).not.toHaveBeenCalled();
+      expect(vibrate).toHaveBeenCalledOnce();
+      view.unmount();
+
+      vibrate.mockClear();
+      const silence = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const nested = render(
+        <Haptic feedback="heavy">
+          <div>
+            <Haptic feedback="success"><button>Inner text</button></Haptic>
+          </div>
+        </Haptic>,
+      );
+      const innerText = nested.getByRole('button').firstChild!;
+      innerText.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      expect(errors).not.toHaveBeenCalled();
+      expect(vibrate).toHaveBeenCalledExactlyOnceWith([10, 10, 5, 65, 40]);
+      silence.mockRestore();
+    } finally {
+      window.removeEventListener('error', errors);
+    }
+  });
+
   it('updates feedback without recreating the engine on ordinary rerenders', () => {
     function Counter() { const [count, update] = useState(0); return <Haptic webHapticsOptions={{ debug: true }} feedback={count ? 'success' : 'selection'}><button onClick={() => update(count + 1)}>{count}</button></Haptic>; }
     const { getByRole, unmount } = render(<StrictMode><Counter /></StrictMode>);
@@ -394,6 +425,25 @@ describe('native iOS target', () => {
     view.getByRole('button').setAttribute('disabled', '');
     fireEvent.click(view.container.querySelector('input')!);
     fireEvent.click(label); expect(action).not.toHaveBeenCalled();
+  });
+
+  it('ignores late overlay focus or click events after unmount when wrapper ref is null', () => {
+    ios(); const action = vi.fn();
+    const view = render(<Haptic iosPhysicalTap><button onClick={action}>Tap</button></Haptic>);
+    const input = view.container.querySelector<HTMLInputElement>('input[switch]')!;
+    const label = auxiliary(view.container);
+    const inputPropsKey = Object.keys(input).find(key => key.startsWith('__reactProps'))!;
+    const labelPropsKey = Object.keys(label).find(key => key.startsWith('__reactProps'))!;
+    const inputProps = (input as unknown as Record<string, { onFocus: () => void; onClick: (event: unknown) => void }>)[inputPropsKey];
+    const labelProps = (label as unknown as Record<string, { onClick: (event: unknown) => void }>)[labelPropsKey];
+    view.unmount();
+    const stopPropagation = vi.fn();
+    const preventDefault = vi.fn();
+    expect(() => inputProps.onFocus()).not.toThrow();
+    expect(() => inputProps.onClick({ stopPropagation, preventDefault })).not.toThrow();
+    expect(() => labelProps.onClick({ stopPropagation, preventDefault })).not.toThrow();
+    expect(preventDefault).toHaveBeenCalledTimes(2);
+    expect(action).not.toHaveBeenCalled();
   });
 
   it('does not turn pointer sequences into actions', () => {

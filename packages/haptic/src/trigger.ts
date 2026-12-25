@@ -1,6 +1,6 @@
 "use client";
 
-import type { HapticInput, TriggerOptions, Vibration } from 'web-haptics';
+import type { HapticInput, TriggerOptions, Vibration } from './types';
 import type { HapticCapability } from './feedback';
 import { isIOSWebKitWithoutVibration } from './platform';
 import { defaultPatterns } from './presets';
@@ -14,15 +14,19 @@ export interface HapticTriggerResult {
 }
 
 /** Why imperative feedback is unavailable right now, or undefined when it is available. */
-export function unavailableReason(): string | undefined {
-  if (typeof document === 'undefined' || typeof navigator === 'undefined') return 'browser-unavailable';
-  if (document.hidden) return 'document-hidden';
-  if (typeof navigator.vibrate === 'function') {
-    return navigator.userActivation?.hasBeenActive === false ? 'user-activation-required' : undefined;
+function unavailableReason(): string | undefined {
+  if (typeof document === 'undefined' || !document || typeof navigator === 'undefined' || !navigator) return 'browser-unavailable';
+  try {
+    if (document.hidden) return 'document-hidden';
+    if (typeof navigator.vibrate === 'function') {
+      return navigator.userActivation?.hasBeenActive === false ? 'user-activation-required' : undefined;
+    }
+    // Transient activation alone cannot make a script-generated switch click trusted.
+    if (isIOSWebKitWithoutVibration()) return navigator.userActivation?.isActive ? 'trusted-physical-tap-required' : 'user-activation-required';
+    return 'vibration-unavailable';
+  } catch {
+    return 'vibration-unavailable';
   }
-  // Transient activation alone cannot make a script-generated switch click trusted.
-  if (isIOSWebKitWithoutVibration()) return navigator.userActivation?.isActive ? 'trusted-physical-tap-required' : 'user-activation-required';
-  return 'vibration-unavailable';
 }
 
 /** Probe imperative availability now, without creating DOM or requesting feedback. */
@@ -40,7 +44,7 @@ const MAX_TOTAL_MS = 10000;
 export interface FeedbackPulse { duration: number; delay: number; intensity: number }
 export interface PreparedFeedback { events: FeedbackPulse[]; pattern: number[]; hasPulse: boolean }
 
-const presetCache: Partial<Record<string, PreparedFeedback>> = {};
+const presetCache: Partial<Record<string, PreparedFeedback>> = /* @__PURE__ */ Object.create(null);
 
 function pushSegment(pattern: number[], duration: number, on: boolean): boolean {
   if (duration <= 0) return true;
@@ -62,6 +66,7 @@ export function prepareFeedback(input: HapticInput, options?: TriggerOptions): P
   const intensity = options?.intensity ?? 0.5;
   if (invalidNumber(intensity, -Infinity)) return null;
   let values: readonly Vibration[];
+  let total = 0;
   const preset = typeof input === 'string';
   if (typeof input === 'number') values = [{ duration: input }];
   else if (preset) {
@@ -78,13 +83,13 @@ export function prepareFeedback(input: HapticInput, options?: TriggerOptions): P
         if (invalidNumber(value)) return null;
         if (index % 2 === 0) converted.push({ duration: value as number, delay: index === 0 ? 0 : (raw[index - 1] as number) });
       }
+      if (raw.length % 2 === 0) total = Math.floor(raw[raw.length - 1] as number);
       values = converted;
     } else values = raw as Vibration[];
   }
   if (values.length > MAX_EVENTS) return null;
   const events: FeedbackPulse[] = [];
   const pattern: number[] = [];
-  let total = 0;
   for (const event of values) {
     if (!event || invalidNumber(event.duration) ||
       (event.delay !== undefined && invalidNumber(event.delay)) ||

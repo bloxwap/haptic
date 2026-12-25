@@ -7,4 +7,4 @@ export { haptics, useHaptics } from './web';
 export { hapticsEnabled, setHapticsEnabled, subscribeHapticsEnabled } from './gate';
 export type { HapticKind, HapticsApi } from './kinds';
 export type { HapticCapability } from './feedback';
-export type { HapticInput, HapticPattern, HapticPreset, TriggerOptions, Vibration, WebHapticsOptions } from 'web-haptics';
+export type { HapticInput, HapticPattern, HapticPreset, TriggerOptions, Vibration, WebHapticsOptions } from './types';

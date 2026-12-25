@@ -1,6 +1,6 @@
 ---
 title: Platforms and accessibility
-description: Physical iOS taps, browser vibration, hydration, and device verification.
+description: Physical iOS taps, browser vibration, React Native and Expo, hydration, and device verification.
 ---
 
 ## iOS
@@ -15,6 +15,15 @@ The imperative API reports iOS unavailable, including inside a synchronous click
 
 Browsers exposing `navigator.vibrate` use the shared bounded encoder for the selected input and options, including when that API is installed after the bundle evaluates. If that API exists on an iOS-like device, it takes priority. An accepted API call does not prove that hardware physically vibrated.
 
+## React Native and Expo
+
+React Native bundlers resolve `@bloxwap/haptic` to the native entry through the `react-native` export condition (`@bloxwap/haptic/native` is the explicit entry). Native apps require the optional `expo-haptics` (`>=14.0.0`) peer and omit `react-dom`.
+
+- **iOS apps** call `expo-haptics` `selectionAsync`, `impactAsync`, and `notificationAsync`.
+- **Android apps** call `performAndroidHapticsAsync` with `HapticFeedbackConstants` (`Segment_Tick`, `Virtual_Key`, `Context_Click`, `Long_Press`, `Confirm`, and `Reject`), falling back to the iOS-style calls on `expo-haptics` older than 14.
+
+Each cue owns a lane with at most one tracked native call in flight. Taps that arrive while a lane is busy collapse into one trailing replay, and calls that do not settle within one second expire without replay. Native APIs cannot retract work already submitted to the OS, and an accepted native call does not prove observed tactile output.
+
 ## Other devices
 
 Targets keep their original action even when feedback is unavailable. Desktop audio preview is opt-in through `webHapticsOptions.debug`. An iPadOS identity can choose the native routing path without proving that the iPad has suitable haptic hardware.
@@ -23,7 +32,7 @@ Targets keep their original action even when feedback is unavailable. Desktop au
 
 Keep the original control's semantic role, label, and keyboard behavior. Native feedback controls are hidden from assistive technology and add no tab stop. The original ref and focus target remain intact.
 
-`enabled={false}` and `disabled={true}` suppress feedback without disabling the target's action. Native `disabled`, `aria-disabled="true"`, and inert hosts suppress feedback. Scrolling, canceled gestures, and drags do not become actions.
+`enabled={false}`, `disabled={true}`, `policyEnabled={false}`, and `preferences={{ haptics: false }}` suppress feedback without disabling the target's action. Native `disabled`, `aria-disabled="true"`, and `inert` hosts suppress feedback automatically. Scrolling, canceled gestures, and drags do not become actions.
 
 ## Certification status
 

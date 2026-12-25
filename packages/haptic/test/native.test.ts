@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NativeHapticBackend } from '../src/native';
 
 type Native = typeof import('../src/native');
@@ -30,6 +30,15 @@ function manualBackend() {
 }
 
 const flush = async () => { await Promise.resolve(); await Promise.resolve(); };
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.clearAllTimers();
+  vi.useRealTimers();
+});
 
 
 describe('default expo-haptics backend', () => {
@@ -72,6 +81,20 @@ describe('default expo-haptics backend', () => {
     expect(expo.selectionAsync).toHaveBeenCalledOnce();
     expect(expo.impactAsync).toHaveBeenCalledWith('heavy');
     expect(expo.notificationAsync).toHaveBeenCalledWith('warning');
+
+    const nonFn = { ...expo, performAndroidHapticsAsync: 'not-a-function' as unknown as typeof expo.performAndroidHapticsAsync };
+    const fallback = createExpoHapticBackend(nonFn, 'android');
+    await fallback.selection();
+    expect(expo.selectionAsync).toHaveBeenCalledTimes(2);
+
+    let receiver: unknown;
+    const bound = {
+      ...expo,
+      performAndroidHapticsAsync: vi.fn(function (this: unknown) { receiver = this; return Promise.resolve(); }),
+    };
+    const androidBackend = createExpoHapticBackend(bound, 'android');
+    await androidBackend.selection();
+    expect(receiver).toBe(bound);
   });
 });
 
@@ -79,57 +102,89 @@ describe('per-cue lanes', () => {
   it('collapses a burst into one in-flight call plus one trailing replay', async () => {
     const { haptics, installHapticBackend } = await load();
     const { backend, call, inflight } = manualBackend();
-    installHapticBackend(backend);
-    for (let tap = 0; tap < 50; tap++) haptics.selection();
-    expect(call).toHaveBeenCalledOnce();
-    inflight[0].resolve();
-    await flush();
-    expect(call).toHaveBeenCalledTimes(2);
-    inflight[1].resolve();
-    await flush();
-    expect(call).toHaveBeenCalledTimes(2);
+    const restore = installHapticBackend(backend);
+    try {
+      for (let tap = 0; tap < 50; tap++) haptics.selection();
+      expect(call).toHaveBeenCalledOnce();
+      inflight[0].resolve();
+      await flush();
+      expect(call).toHaveBeenCalledTimes(2);
+      inflight[1].resolve();
+      await flush();
+      expect(call).toHaveBeenCalledTimes(2);
+    } finally {
+      restore();
+      inflight.forEach(next => next.resolve());
+      await flush();
+    }
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('keeps cues independent so a busy selection lane never delays a notification', async () => {
     const { haptics, installHapticBackend } = await load();
-    const { backend, call } = manualBackend();
-    installHapticBackend(backend);
-    haptics.selection(); haptics.selection(); haptics.success(); haptics.heavy();
-    expect(call.mock.calls).toEqual([['selection'], ['success'], ['heavy']]);
+    const { backend, call, inflight } = manualBackend();
+    const restore = installHapticBackend(backend);
+    try {
+      haptics.selection(); haptics.selection(); haptics.success(); haptics.heavy();
+      expect(call.mock.calls).toEqual([['selection'], ['success'], ['heavy']]);
+    } finally {
+      restore();
+      inflight.forEach(next => next.resolve());
+      await flush();
+    }
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('releases a lane when the native call rejects, throws, or returns no promise', async () => {
     const { haptics, installHapticBackend } = await load();
     const { backend, call, inflight } = manualBackend();
-    installHapticBackend(backend);
-    haptics.selection(); haptics.selection();
-    inflight[0].reject(new Error('unsupported hardware'));
-    await flush();
-    expect(call).toHaveBeenCalledTimes(2);
+    const restoreManual = installHapticBackend(backend);
+    let restoreThrowing: (() => void) | undefined;
+    let restoreSync: (() => void) | undefined;
+    try {
+      haptics.selection(); haptics.selection();
+      inflight[0].reject(new Error('unsupported hardware'));
+      await flush();
+      expect(call).toHaveBeenCalledTimes(2);
 
-    const throwing = vi.fn(() => { throw new Error('module missing'); });
-    installHapticBackend({ selection: throwing, impact: throwing, notification: throwing });
-    haptics.heavy(); haptics.heavy();
-    expect(throwing).toHaveBeenCalledTimes(2);
+      const throwing = vi.fn(() => { throw new Error('module missing'); });
+      restoreThrowing = installHapticBackend({ selection: throwing, impact: throwing, notification: throwing });
+      haptics.heavy(); haptics.heavy();
+      expect(throwing).toHaveBeenCalledTimes(2);
 
-    const sync = vi.fn(() => undefined as unknown as Promise<void>);
-    installHapticBackend({ selection: sync, impact: sync, notification: sync });
-    haptics.warning(); haptics.warning();
-    expect(sync).toHaveBeenCalledTimes(2);
+      const sync = vi.fn(() => undefined as unknown as Promise<void>);
+      restoreSync = installHapticBackend({ selection: sync, impact: sync, notification: sync });
+      haptics.warning(); haptics.warning();
+      expect(sync).toHaveBeenCalledTimes(2);
+    } finally {
+      restoreSync?.();
+      restoreThrowing?.();
+      restoreManual();
+      inflight.forEach(next => next.resolve());
+      await flush();
+    }
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('drops trailing replays when disabled, even if re-enabled before settlement', async () => {
     const { haptics, installHapticBackend, setHapticsEnabled, hapticsEnabled } = await load();
     const { backend, call, inflight } = manualBackend();
-    installHapticBackend(backend);
-    haptics.selection(); haptics.selection(); haptics.medium();
-    setHapticsEnabled(false);
-    expect(hapticsEnabled()).toBe(false);
-    haptics.error();
-    setHapticsEnabled(true);
-    inflight.forEach(next => next.resolve());
-    await flush();
-    expect(call.mock.calls).toEqual([['selection'], ['medium']]);
+    const restore = installHapticBackend(backend);
+    try {
+      haptics.selection(); haptics.selection(); haptics.medium();
+      setHapticsEnabled(false);
+      expect(hapticsEnabled()).toBe(false);
+      haptics.error();
+      setHapticsEnabled(true);
+      inflight.forEach(next => next.resolve());
+      await flush();
+      expect(call.mock.calls).toEqual([['selection'], ['medium']]);
+    } finally {
+      restore();
+      inflight.forEach(next => next.resolve());
+      await flush();
+    }
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('installs, silences and restores backends', async () => {

@@ -71,6 +71,20 @@ describe('imperative capability', () => {
     expect(canTriggerHaptic().reason).toBe('browser-unavailable');
     await expect(triggerHaptic()).resolves.toMatchObject({ delivered: false, reason: 'browser-unavailable' });
   });
+
+  it('tolerates null globals and throwing capability getters without throwing', async () => {
+    vi.stubGlobal('document', null);
+    expect(canTriggerHaptic()).toEqual({ available: false, mechanism: 'none', observed: false, reason: 'browser-unavailable' });
+    vi.unstubAllGlobals();
+    vi.stubGlobal('navigator', null);
+    expect(canTriggerHaptic()).toEqual({ available: false, mechanism: 'none', observed: false, reason: 'browser-unavailable' });
+    vi.stubGlobal('navigator', {
+      vibrate: () => true,
+      get userActivation() { throw new Error('blocked'); },
+    });
+    expect(canTriggerHaptic()).toEqual({ available: false, mechanism: 'none', observed: false, reason: 'vibration-unavailable' });
+    await expect(triggerHaptic()).resolves.toEqual({ delivered: false, mechanism: 'none', reason: 'vibration-unavailable' });
+  });
 });
 
 describe('imperative vibration', () => {
@@ -155,5 +169,20 @@ describe('imperative vibration', () => {
     expect(withLow).toBe(base);
     expect(withHigh).toBe(base);
     expect(prepareFeedback('selection', { intensity: Infinity })).toBeNull();
+  });
+
+  it('isolates presetCache from Object.prototype pollution and bounds trailing even-length numeric delays', async () => {
+    vi.resetModules();
+    const { prepareFeedback } = await import('../src/trigger');
+    Object.defineProperty(Object.prototype, 'buzz', { value: 'HIJACKED_PRESET', configurable: true, writable: true });
+    try {
+      const prepared = prepareFeedback('buzz');
+      expect(prepared).toMatchObject({ hasPulse: true, pattern: [1000] });
+    } finally {
+      delete (Object.prototype as Record<string, unknown>).buzz;
+    }
+    expect(prepareFeedback([10, 1e100])).toBeNull();
+    expect(prepareFeedback([10, 10000])).toBeNull();
+    expect(prepareFeedback([10, 9990])).toMatchObject({ hasPulse: true });
   });
 });

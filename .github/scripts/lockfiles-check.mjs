@@ -65,7 +65,15 @@ export function parseJsonc(text) {
       cleaned += character;
       continue;
     }
-    if (character === ',' && /^\s*[}\]]/.test(out.slice(index + 1))) continue;
+    if (character === ',') {
+      let look = index + 1;
+      while (look < out.length) {
+        const ch = out.charCodeAt(look);
+        if (ch === 32 || ch === 9 || ch === 10 || ch === 13) look += 1;
+        else break;
+      }
+      if (out[look] === '}' || out[look] === ']') continue;
+    }
     cleaned += character;
   }
   return JSON.parse(cleaned);
@@ -77,12 +85,19 @@ function add(versions, name, version) {
 }
 
 export function versionsFromBunLock(lock) {
+  if (!lock || typeof lock !== 'object' || Array.isArray(lock)) {
+    throw new Error('Invalid bun.lock payload.');
+  }
+  const packages = lock.packages ?? {};
+  if (!packages || typeof packages !== 'object' || Array.isArray(packages)) {
+    throw new Error('Invalid bun.lock packages map.');
+  }
   const versions = new Map();
-  for (const value of Object.values(lock.packages ?? {})) {
+  for (const value of Object.values(packages)) {
     const spec = value?.[0];
     if (typeof spec !== 'string' || spec.includes('@workspace:')) continue;
     const at = spec.lastIndexOf('@');
-    if (at <= 0) throw new Error(`Unreadable bun.lock package spec: ${spec}`);
+    if (at <= 0 || at === spec.length - 1) throw new Error(`Unreadable bun.lock package spec: ${spec}`);
     add(versions, spec.slice(0, at), spec.slice(at + 1));
   }
   return versions;

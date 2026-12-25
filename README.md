@@ -18,7 +18,7 @@
 - **Opt-in iOS physical-tap ticks.** With `iosPhysicalTap`, physical taps on eligible iOS buttons and links can trigger the native system tick, while vibration-capable browsers use the Vibration API with pattern and intensity support.
 - **Platform-free HIG semantic feedback.** `@bloxwap/haptic/feedback` exports semantic feedback adapters for Bloxwap Human Interface Guidelines without importing React, DOM, Web Audio, Expo, or React Native.
 - **Server-safe rendering.** Preserves its `"use client"` boundary on the root entry, works with SSR and hydration, and ships ESM and CommonJS builds with TypeScript declarations.
-- **Independently written wrapper.** Local encoding, vibration ownership, and preview lifecycle with `web-haptics` (`0.0.6`) as a declared dependency.
+- **Independently written, zero-dependency wrapper.** Local encoding, vibration ownership, and preview lifecycle with `web-haptics` (`0.0.6`)-compatible types and presets.
 
 ## Installation
 
@@ -188,34 +188,34 @@ This repository is a Bun workspace requiring Node.js 24 or newer (Bun owns `bun.
 
 ```sh
 bun install --frozen-lockfile
+bun run build            # build the library (required before size, pack:check, and docs commands on a clean checkout)
+bun run lint             # HIG, workspace dependency, and git diff checks
+bun run typecheck        # TypeScript validation with tsrs
 bun run test             # run the unit test suite
 bun run coverage         # tests with 100% line/branch/function coverage enforcement
-bun run lint             # HIG, lockfile, workspace, peer, CI command, and diff checks
-bun run build            # build the library
-bun run typecheck        # TypeScript validation with tsrs
-bun run typecheck:parity # verify tsrs and tsc diagnostic parity
-bun run test:matrix      # test across React 18 and 19 versions
 bun run size             # bundle size check
-bun run pack:check       # verify packed tarball contents and isolated consumers
+bun run pack:check       # verify packed tarball allowlist, directives, and offline ESM/CJS/SSR imports
+bun run check            # build and run lint, typecheck, test, size, and pack:check in parallel
 bun run test:browser     # Playwright browser tests
 bun run bench            # simulated-browser dispatch benchmarks
 bun run dev              # docs dev server at http://localhost:3905
 ```
 
-Type checking uses [`tsrs`](https://github.com/oxc-project/tsrs), a Rust port of the TypeScript 7 compiler that reports the same diagnostics as `tsc`. `tsrs` ships binaries for macOS on Apple Silicon and Linux (x64/arm64) only. On Windows or an Intel Mac, use the `tsc` fallbacks instead:
+Type checking uses [`tsrs`](https://github.com/oxc-project/tsrs), a Rust port of the TypeScript 7 compiler that reports the same diagnostics as `tsc`. `tsrs` ships binaries for macOS on Apple Silicon and Linux (x64/arm64) only. On Windows or an Intel Mac, run `tsc` directly instead:
 
 ```sh
-bun run typecheck:tsc    # library type check with tsc
-bun run docs:check:tsc   # docs and snippet type check with tsc
+./node_modules/.bin/tsc -p packages/haptic/tsconfig.json --noEmit
+bun run --cwd apps/docs fumadocs-mdx && bun run --cwd apps/docs next typegen
+./node_modules/.bin/tsc -p apps/docs/tsconfig.json --noEmit
+(cd apps/docs && node scripts/check-snippets.mjs --tsc)
 ```
 
-The library build (`tsup`) does not depend on `tsrs`, so `bun run build`, tests, and coverage work everywhere. `bun run docs:build` runs `tsrs` before `next build`; on Windows or an Intel Mac, run `bun run docs:check:tsc`, then `npm --workspace @bloxwap/haptic-docs exec -- next build`.
+The library build (`tsup`) does not depend on `tsrs`, so `bun run build`, tests, and coverage work everywhere. `bun run docs:build` runs `tsrs` before `next build`; on Windows or an Intel Mac, run the `fumadocs-mdx`, `next typegen`, `tsc`, and `check-snippets.mjs --tsc` commands above, then `NEXT_PUBLIC_BASE_PATH=/haptic bun run --cwd apps/docs next build && (cd apps/docs && NEXT_PUBLIC_BASE_PATH=/haptic node scripts/check-export.mjs)`.
 
-Requires Node.js 24 or newer. `bun run dev` invokes the same development script; Bun owns `bun.lock`.
-
-Documentation build, verification, and preview (served locally at `http://localhost:3905` with `bun run dev`):
+Documentation build, verification, and preview (run `bun run build` first on a clean checkout; served locally at `http://localhost:3905` with `bun run dev`):
 
 ```sh
+bun run build
 NEXT_PUBLIC_BASE_PATH=/haptic bun run docs:build
 bun run docs:check
 bun run docs:smoke

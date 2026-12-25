@@ -1,4 +1,6 @@
 @import 'tailwindcss';
+@import '@bloxwap/font/css/sans-core';
+@import '@bloxwap/font/css/mono-core';
 @import 'fumadocs-ui/css/neutral.css';
 @import 'fumadocs-ui/css/preset.css';
 @import '@bloxwap/hig/tokens/css';
@@ -45,7 +47,7 @@ html > body[data-scroll-locked] { margin-right: 0 !important; --removed-body-scr
 }
 .skip-link:is(:focus-visible, :focus) { transform: translateY(0); color: var(--hig-onAction); }
 
-/* HIG controls read the Next-loaded Bloxwap faces via package tokens; anchors share the button layout. */
+/* HIG controls read the Bloxwap faces via package tokens; anchors share the button layout. */
 :where(.home, #nd-docs-layout, .not-found, [role='dialog']) .hig-button {
   display: inline-flex;
   align-items: center;
@@ -63,7 +65,6 @@ html > body[data-scroll-locked] { margin-right: 0 !important; --removed-body-scr
   .hig-button { min-height: var(--hig-density-comfortable-target); }
 }
 :where(.home, #nd-docs-layout, .not-found, [role='dialog']) .hig-input { border-color: var(--hig-faint); font-family: var(--font-mono); }
-#nd-nav :is(a, button), #nd-subnav :is(a, button), #nd-sidebar :is(a, button) { min-width: var(--docs-target); min-height: var(--docs-target); }
 
 /* Strip resting borders from card and panel surfaces while keeping semantic callout severity styling. */
 .code-window .hig-surface,

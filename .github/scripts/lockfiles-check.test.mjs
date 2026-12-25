@@ -83,6 +83,20 @@ test('version sets ignore workspace links, handle empty locks, and reject unread
   assert.deepEqual([...versionsFromBunLock(bunLock).get('left')], ['2.0.0']);
   assert.equal(versionsFromBunLock({}).size, 0);
   assert.throws(() => versionsFromBunLock({ packages: { bad: ['noversion'] } }), /Unreadable bun\.lock package spec/);
+  assert.throws(() => versionsFromBunLock({ packages: { bad: ['foo@'] } }), /Unreadable bun\.lock package spec/);
+  assert.throws(() => versionsFromBunLock({ packages: { bad: ['@scope/foo@'] } }), /Unreadable bun\.lock package spec/);
+  assert.throws(() => versionsFromBunLock(parseJsonc('null')), /Invalid bun\.lock payload/);
+  assert.throws(() => versionsFromBunLock([]), /Invalid bun\.lock payload/);
+  assert.throws(() => versionsFromBunLock({ packages: [] }), /Invalid bun\.lock packages map/);
+});
+
+test('parseJsonc strips trailing commas in linear time on large whitespace-padded inputs', () => {
+  const input = '[' + ('1,' + ' '.repeat(50)).repeat(10000) + '1,\n   ]';
+  const start = performance.now();
+  const parsed = parseJsonc(input);
+  const elapsedMs = performance.now() - start;
+  assert.equal(parsed.length, 10001);
+  assert.ok(elapsedMs < 500, `Expected linear-time parseJsonc (<500ms), took ${elapsedMs.toFixed(1)}ms`);
 });
 
 test('CLI entrypoint validates bun.lock', () => {

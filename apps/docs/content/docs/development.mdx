@@ -3,42 +3,47 @@ title: Development
 description: Build the package and docs from one workspace.
 ---
 
-Use Node 24 or newer and npm. One lockfile installs the library and the documentation app.
+Use Node 24 or newer and Bun. One lockfile (`bun.lock`) installs the library and the documentation app.
 
 ```sh
 bun install --frozen-lockfile
-npm run build
-npm run typecheck
-npm run test
-npm run coverage
-npm run test:matrix
-npm run size
-npm run pack:check
-npm run test:browser
-npm run dev
+bun run build
+bun run lint
+bun run typecheck
+bun run test
+bun run coverage
+bun run size
+bun run pack:check
+bun run check
+bun run test:browser
+bun run dev
 ```
 
-Type checking uses [`tsrs`](https://github.com/oxc-project/tsrs), a Rust port of the TypeScript 7 compiler that reports the same diagnostics as `tsc`. tsrs ships binaries for macOS on Apple Silicon and Linux (x64/arm64) only. On Windows or an Intel Mac, use the `tsc` fallbacks instead:
+Type checking uses [`tsrs`](https://github.com/oxc-project/tsrs), a Rust port of the TypeScript 7 compiler that reports the same diagnostics as `tsc`. `tsrs` ships binaries for macOS on Apple Silicon and Linux (x64/arm64) only. On Windows or an Intel Mac, run `tsc` directly instead:
 
 ```sh
-npm run typecheck:tsc   # library type check with the regular TypeScript compiler
-npm run docs:check:tsc  # docs and snippet type check with tsc
+./node_modules/.bin/tsc -p packages/haptic/tsconfig.json --noEmit
+bun run --cwd apps/docs fumadocs-mdx && bun run --cwd apps/docs next typegen
+./node_modules/.bin/tsc -p apps/docs/tsconfig.json --noEmit
+(cd apps/docs && node scripts/check-snippets.mjs --tsc)
 ```
 
-The library build (tsup) never used `tsc`, so `npm run build`, tests, and coverage work everywhere. `npm run docs:build` runs tsrs before `next build`; on those platforms run `npm run docs:check:tsc`, then `npm --workspace @bloxwap/haptic-docs exec -- next build`.
+The library build (`tsup`) does not depend on `tsrs`, so `bun run build`, tests, and coverage work everywhere. `bun run docs:build` runs `tsrs` before `next build`; on Windows or an Intel Mac, run the `fumadocs-mdx`, `next typegen`, `tsc`, and `check-snippets.mjs --tsc` commands above, then `NEXT_PUBLIC_BASE_PATH=/haptic bun run --cwd apps/docs next build && (cd apps/docs && NEXT_PUBLIC_BASE_PATH=/haptic node scripts/check-export.mjs)`.
 
-The docs run at `http://localhost:3905`. `bun run dev` invokes the same development script; npm remains the lockfile authority.
+The docs run at `http://localhost:3905`. Bun owns `bun.lock`.
 
-The library is consolidated in `packages/haptic/src`: public exports in `index.ts`, the React target in `haptic.tsx`, platform routing in `platform.ts`, and the imperative vibration helpers in `trigger.ts`. Tests and package verification belong to that package. Next.js, Fumadocs, branding, and interactive examples belong to private `apps/docs`.
+The library is consolidated in `packages/haptic/src`: published entry points in `index.ts` (web), `native.ts` (`@bloxwap/haptic/native` and the `react-native` export condition), and `feedback.ts` (`@bloxwap/haptic/feedback`), backed by `haptic.tsx` (React target), `platform.ts` (iOS routing), `trigger.ts` (bounded encoder and imperative vibration helpers), `web.ts` (web `haptics` API), `gate.ts` (realm-wide enable gate), `kinds.ts` (shared cue types), `lanes.ts` (native per-cue lanes), `presets.ts` (preset definitions), `preview.ts` (desktop audio/visual preview), `vibration.ts` (vibration ownership), and `types.ts` (shared feedback types). Tests and package verification belong to that package. Next.js, Fumadocs, branding, and interactive examples belong to private `apps/docs`.
 
-The docs use package-name imports, so a build checks the same public interface consumers receive.
+The docs use package-name imports, so a build checks the same public interface consumers receive. Run `bun run build` first on a clean checkout before building or checking the docs:
 
 ```sh
-NEXT_PUBLIC_BASE_PATH=/haptic npm run docs:build
-npm run docs:check
-npm run docs:preview
+bun run build
+NEXT_PUBLIC_BASE_PATH=/haptic bun run docs:build
+bun run docs:check
+bun run docs:smoke
+bun run docs:preview
 ```
 
 The preview serves the static export, including its configured base path. Coverage gates runtime source; browser checks and physical-device observations supply separate evidence for interaction and hardware.
 
-GitHub Actions run on self-hosted Apple silicon Mac minis except the npm `publish` job in `publish_npm.yml`, which uses GitHub-hosted `ubuntu-24.04` for npm trusted publishing and provenance behind the `npm-release` environment gate. On the minis, install Playwright browsers with `npx playwright install` (not `--with-deps`). The Ubuntu publish job uses `npx playwright install --with-deps chromium`. Runner tools and labels are listed in [docs/ci-runners.md](https://github.com/bloxwap/haptic/blob/main/docs/ci-runners.md).
+GitHub Actions run on self-hosted Apple silicon Mac minis except the GitHub Pages `deploy` job in `docs.yml` and the npm `publish` job in `publish_npm.yml`, which run on GitHub-hosted `ubuntu-24.04` (for Pages deployment and npm trusted publishing behind the `npm-release` environment gate). On the minis, `.github/actions/playwright-browsers` installs Chromium and WebKit with `playwright install --only-shell` (not `--with-deps`). Runner tools and labels are listed in [docs/ci-runners.md](https://github.com/bloxwap/haptic/blob/main/docs/ci-runners.md).

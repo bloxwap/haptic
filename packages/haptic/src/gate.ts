@@ -20,11 +20,11 @@ export function disabledRevision(): number { return gate().disabledRevision; }
 /** Queue reentrant changes so every subscriber sees a consistent state. */
 export function setHapticsEnabled(on: boolean): void {
   const state = gate();
-  state.pending = on;
+  state.pending = !!on;
   if (state.notifying) return;
   state.notifying = true;
   try {
-    while (state.pending !== undefined) {
+    for (let steps = 0; state.pending !== undefined && steps < 32; steps++) {
       const next = state.pending;
       state.pending = undefined;
       if (next === state.enabled) continue;
@@ -37,7 +37,10 @@ export function setHapticsEnabled(on: boolean): void {
         }
       }
     }
-  } finally { state.notifying = false; }
+  } finally {
+    state.pending = undefined;
+    state.notifying = false;
+  }
 }
 
 /** Observe changes. Subscriptions added during notification start on the next change. */

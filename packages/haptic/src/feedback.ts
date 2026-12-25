@@ -29,7 +29,7 @@ const noop = () => {};
 function attempt(action: () => void | Promise<void>): Promise<void> {
   try {
     const result = action();
-    return result ? result.then(noop, noop) : RESOLVED;
+    return result && typeof result.then === 'function' ? Promise.resolve(result).then(noop, noop) : RESOLVED;
   } catch { return RESOLVED; }
 }
 /** Inject browser/native operations. HIG owns deduplication, cadence and storage. */
@@ -39,13 +39,18 @@ export function createHapticAdapter(backend: HapticBackend) {
   return {
     capability: backend.capability,
     play(event: FeedbackEvent, preferences: FeedbackPreferences): Promise<void> {
-      if (disposed) return RESOLVED;
-      if (event.intent === 'cancel') return attempt(() => backend.cancel());
-      if (background || !backend.capability.available || !preferences.haptics || event.cancelled || event.disabled || event.busy || event.suppressed) return RESOLVED;
-      const cue = Object.prototype.hasOwnProperty.call(semanticHaptics, event.intent)
-        ? semanticHaptics[event.intent]
-        : null;
-      return cue ? attempt(() => backend.trigger(event.impact ?? cue)) : RESOLVED;
+      if (disposed || !event) return RESOLVED;
+      return attempt(() => {
+        if (event.intent === 'cancel') return backend.cancel();
+        if (background || !backend.capability.available || !preferences?.haptics || event.cancelled || event.disabled || event.busy || event.suppressed) return;
+        const cue = Object.prototype.hasOwnProperty.call(semanticHaptics, event.intent)
+          ? semanticHaptics[event.intent]
+          : null;
+        if (!cue) return;
+        const impact = event.impact;
+        if (impact !== undefined && impact !== 'light' && impact !== 'medium' && impact !== 'heavy') return;
+        return backend.trigger(impact ?? cue);
+      });
     },
     cancel(): Promise<void> {
       return disposed ? RESOLVED : attempt(() => backend.cancel());

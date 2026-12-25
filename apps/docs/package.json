@@ -9,6 +9,7 @@
     "build": "fumadocs-mdx && next typegen && tsrs --noEmit -p . && next build",
     "postbuild": "node scripts/check-export.mjs",
     "check": "fumadocs-mdx && next typegen && tsrs --noEmit && node scripts/check-snippets.mjs",
+    "check:snippets": "node scripts/check-snippets.mjs",
     "preview": "node scripts/preview.mjs",
     "postinstall": "fumadocs-mdx",
     "smoke": "playwright test"

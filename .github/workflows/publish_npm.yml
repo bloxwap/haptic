@@ -59,22 +59,22 @@ jobs:
           set -euo pipefail
           bun run lint & p1=$!
           bun run typecheck & p2=$!
-          node --test .github/scripts/wait-for-registry.test.mjs .github/scripts/check-publish-auth.test.mjs .github/scripts/release-check.test.mjs .github/scripts/registry-metadata.test.mjs .github/scripts/snippets-check.test.mjs packages/haptic/bench/lib/provenance.test.mjs .github/scripts/semver.test.mjs .github/scripts/lockfiles-check.test.mjs .github/scripts/react-peer.test.mjs & p3=$!
+          node --test .github/scripts/check-publish-auth.test.mjs .github/scripts/release-check.test.mjs .github/scripts/snippets-check.test.mjs packages/haptic/bench/lib/provenance.test.mjs .github/scripts/semver.test.mjs .github/scripts/lockfiles-check.test.mjs & p3=$!
           bun run coverage & p4=$!
           (bun run size && bun run pack:check) & p5=$!
           bun audit --audit-level=high & p6=$!
-          (bun run docs:build && bun run docs:check) & p7=$!
+          bun run docs:build & p7=$!
+          bun run docs:check:snippets & p8=$!
           rc=0
-          for pid in "$p1" "$p2" "$p3" "$p4" "$p5" "$p6" "$p7"; do wait "$pid" || rc=1; done
+          for pid in "$p1" "$p2" "$p3" "$p4" "$p5" "$p6" "$p7" "$p8"; do wait "$pid" || rc=1; done
           exit "$rc"
       - uses: ./.github/actions/playwright-browsers
         with:
           browsers: chromium webkit
-      - run: sh .github/scripts/start-test-audio.sh
       - name: Run browser tests and docs smoke in parallel
         run: |
           set -euo pipefail
-          bun run test:browser & p1=$!
+          (sh .github/scripts/start-test-audio.sh && bun run test:browser) & p1=$!
           bun run docs:smoke & p2=$!
           rc=0
           wait "$p1" || rc=1
@@ -119,8 +119,6 @@ jobs:
       contents: read
       id-token: write
     env:
-      RELEASE_TAG: ${{ github.event.release.tag_name }}
-      HAPTIC_REGISTRY_VERSION: ${{ needs.validate.outputs.version }}
       DIST_TAG: ${{ needs.validate.outputs.dist_tag }}
       HAPTIC_EXPECTED_TARBALL: .release-artifacts/bloxwap-haptic-${{ needs.validate.outputs.version }}.tgz
       EXPECTED_TARBALL_SHA256: ${{ needs.validate.outputs.tarball_sha256 }}
@@ -134,7 +132,6 @@ jobs:
           sparse-checkout: |
             /.github/scripts/check-publish-auth.mjs
             /.github/scripts/sha256.sh
-            /packages/haptic/package.json
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'

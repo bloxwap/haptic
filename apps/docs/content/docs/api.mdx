@@ -12,6 +12,8 @@ description: Every component, prop, helper, and public type.
 | `children` | One target React element | Required |
 | `iosPhysicalTap` | `boolean`; opt into the iOS overlay | `false` |
 | `enabled` | `boolean` | `true` |
+| `preferences` | `Pick<FeedbackPreferences, 'haptics'>` (from `@bloxwap/haptic/feedback`) | Unspecified |
+| `policyEnabled` | `boolean` | `true` |
 | `disabled` | `boolean` | `false` |
 | `feedback` | `HapticInput` | `'selection'` |
 | `triggerOptions` | `TriggerOptions` | Unspecified |
@@ -25,7 +27,7 @@ description: Every component, prop, helper, and public type.
 import { Haptic } from '@bloxwap/haptic';
 
 <Haptic
-  feedback="light"
+  feedback={[30, 60, 30]}
   triggerOptions={{ intensity: 0.7 }}
   webHapticsOptions={{ debug: false, showSwitch: false }}
   style={{ display: 'grid', width: '100%' }}
@@ -69,6 +71,60 @@ On iOS WebKit without vibration, imperative feedback resolves unavailable even i
 | `vibration-rejected` | Browser returned false |
 | `vibration-error` | Feedback request failed |
 
+## Cross-platform `haptics` and enable gate
+
+One import works across web and native. React Native bundlers resolve `@bloxwap/haptic` to the native entry through the `react-native` export condition, while browsers resolve the web entry.
+
+- `haptics: HapticsApi` exposes seven fire-and-forget cues: `selection()`, `light()`, `medium()`, `heavy()`, `success()`, `warning()`, and `error()`. On the web, it calls `navigator.vibrate` directly with precompiled preset arrays with no DOM, engine instance, or animation frames; it stays silent on iOS WebKit (opt into `<Haptic iosPhysicalTap>` there) and before the first user gesture.
+- `useHaptics(): HapticsApi` returns the same stable `haptics` object. It is safe to call outside React and never triggers re-renders.
+- `hapticsEnabled(): boolean`, `setHapticsEnabled(on: boolean): void`, and `subscribeHapticsEnabled(listener: (on: boolean) => void): () => void` read, update, and observe a realm-wide enable gate shared across ESM, CommonJS, web, and native entry points in the same JavaScript realm. Persistence belongs to the host. Reentrant updates are queued so subscribers observe consistent state.
+
+```ts
+import {
+  haptics,
+  useHaptics,
+  hapticsEnabled,
+  setHapticsEnabled,
+  subscribeHapticsEnabled,
+} from '@bloxwap/haptic';
+
+export function syncHapticsPreference(storedPreference: boolean) {
+  setHapticsEnabled(storedPreference);
+  const stop = subscribeHapticsEnabled(on => {
+    console.log('Haptics enabled:', on);
+  });
+  if (hapticsEnabled()) {
+    haptics.selection();
+  }
+  return { api: useHaptics(), stop };
+}
+```
+
+## Native entry (`@bloxwap/haptic/native`)
+
+`@bloxwap/haptic/native` is the explicit React Native / Expo entry (the same module resolved by `@bloxwap/haptic` under the `react-native` export condition). It exports `haptics`, `useHaptics`, `hapticsEnabled`, `setHapticsEnabled`, `subscribeHapticsEnabled`, `installHapticBackend`, and `createExpoHapticBackend`.
+
+- **Per-cue lanes.** Each cue owns a lane with at most one tracked native call in flight. Taps that arrive while a lane is busy collapse into at most one trailing replay, so bursts never queue bridge calls. Calls that do not settle within one second (1,000 ms) expire without replay; this releases tracking and cannot retract work already sent to the OS.
+- **`installHapticBackend(backend: NativeHapticBackend | null): () => void`** swaps the physical backend for tests or a custom engine (`null` silences haptics) and returns an idempotent restore function. Scopes may be restored out of order without reinstating retired backends, and changing the active backend drops pending replays.
+- **`createExpoHapticBackend(haptics: ExpoHapticsModule, os?: string): NativeHapticBackend`** builds the default Expo backend. On iOS it calls `selectionAsync`, `impactAsync`, and `notificationAsync`. On Android it calls `performAndroidHapticsAsync` with `HapticFeedbackConstants` (`Segment_Tick`, `Virtual_Key`, `Context_Click`, `Long_Press`, `Confirm`, and `Reject`), falling back to the iOS-style calls when `AndroidHaptics` or `performAndroidHapticsAsync` is unavailable.
+
+```ts
+import {
+  createExpoHapticBackend,
+  installHapticBackend,
+  haptics,
+  type ExpoHapticsModule,
+  type NativeHapticBackend,
+} from '@bloxwap/haptic/native';
+
+export function withCustomNativeBackend(expoModule: ExpoHapticsModule) {
+  const backend: NativeHapticBackend = createExpoHapticBackend(expoModule, 'android');
+  const restore = installHapticBackend(backend);
+  haptics.success();
+  restore();
+}
+```
+
 ## Platform helper
 
 `isIOSWebKitWithoutVibration(navigatorLike?: Navigator): boolean` recognizes iOS WebKit identities without the Vibration API. The default argument uses the browser navigator when available. In a server environment without it, the helper returns false.
@@ -83,20 +139,30 @@ It recognizes iPadOS desktop-mode identities, but routing recognition does not e
 
 ```ts
 import type {
-  HapticTargetProps, HapticInput, HapticPattern, HapticPreset,
+  HapticTargetProps, HapticKind, HapticsApi,
+  HapticInput, HapticPattern, HapticPreset,
   TriggerOptions, Vibration, WebHapticsOptions,
   HapticCapability, HapticTriggerResult,
 } from '@bloxwap/haptic';
+import type {
+  NativeHapticBackend, ExpoHapticsModule,
+} from '@bloxwap/haptic/native';
 ```
 
+- `HapticKind`: `'selection' | 'light' | 'medium' | 'heavy' | 'success' | 'warning' | 'error'`.
+- `HapticsApi`: fire-and-forget cue methods matching every `HapticKind`.
 - `HapticInput`: a duration number, preset string, `HapticPattern`, or `HapticPreset`.
 - `HapticPattern`: alternating on/off `number[]` durations, or `Vibration[]`.
 - `Vibration`: `duration: number`, `delay?: number`, `intensity?: number`.
 - `HapticPreset`: `{ pattern: Vibration[] }`.
 - `TriggerOptions`: `{ intensity?: number }`.
 - `WebHapticsOptions`: `{ debug?: boolean; showSwitch?: boolean }`.
+- `NativeHapticBackend`: `{ selection, impact, notification }` promise interface accepted by `installHapticBackend`.
+- `ExpoHapticsModule`: the subset of `expo-haptics` passed to `createExpoHapticBackend`.
 
-Feedback types come from the retained `web-haptics` dependency. All timings use milliseconds, rounded down to whole milliseconds. Both the component and imperative API accept at most 64 events (128 alternating numeric entries), 1,024 encoded segments and 10 seconds including delays. Oversized input is rejected as `invalid-input`; each vibration duration is capped at 1,000 ms. Browser-specific truncation may impose tighter limits.
+Platform-free HIG semantic feedback types (`FeedbackIntent`, `FeedbackEvent`, `FeedbackPreferences`, `HapticCapability`, `SemanticHaptic`, and `HapticBackend`) are exported from `@bloxwap/haptic/feedback`; see [HIG integration](/docs/hig).
+
+Feedback types match the `web-haptics` (`0.0.6`) structural contract without requiring `web-haptics` at runtime. All timings use milliseconds, rounded down to whole milliseconds. Both the component and imperative API accept at most 64 events (128 alternating numeric entries), 1,024 encoded segments and 10 seconds including delays. Oversized input is rejected as `invalid-input`; each vibration duration is capped at 1,000 ms. Browser-specific truncation may impose tighter limits.
 
 ## Lifecycle and events
 

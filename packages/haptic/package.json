@@ -99,9 +99,6 @@
       "optional": true
     }
   },
-  "dependencies": {
-    "web-haptics": "0.0.6"
-  },
   "scripts": {
     "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsup",
     "typecheck": "tsrs --noEmit",
@@ -132,6 +129,7 @@
     "typescript": "6.0.3",
     "vaul": "1.1.2",
     "vite": "8.4.5",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "web-haptics": "0.0.6"
   }
 }

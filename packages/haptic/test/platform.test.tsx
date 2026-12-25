@@ -50,10 +50,13 @@ describe('platform contract', () => {
     }
     const container = document.createElement('div');
     const root = createRoot(container);
-    await act(async () => root.render(<HookOutput />));
-    expect(renders).toEqual([true]);
-    expect(container.textContent).toBe('true');
-    await act(async () => root.unmount());
+    try {
+      await act(async () => root.render(<HookOutput />));
+      expect(renders).toEqual([true]);
+      expect(container.textContent).toBe('true');
+    } finally {
+      await act(async () => root.unmount());
+    }
   });
 
   it('preserves server markup and hydrates before adding native controls', async () => {
@@ -83,22 +86,37 @@ describe('platform contract', () => {
     const container = document.createElement('div');
     container.innerHTML = markup;
     document.body.append(container);
-    expect(container.querySelector('input')).toBeNull();
-    const errors = vi.fn();
-    const consoleError = vi.spyOn(console, 'error');
-    let root: ReturnType<typeof hydrateRoot>;
-    await act(async () => { root = hydrateRoot(container, tree, { onRecoverableError: errors }); });
-    expect(renders).toEqual([false, true]);
-    expect(container.querySelector('input[switch]')).not.toBeNull();
-    expect(errors).not.toHaveBeenCalled();
-    expect(consoleError).not.toHaveBeenCalled();
-    await act(async () => root!.unmount());
-    container.remove();
+    let root: ReturnType<typeof hydrateRoot> | undefined;
+    try {
+      expect(container.querySelector('input')).toBeNull();
+      const errors = vi.fn();
+      const consoleError = vi.spyOn(console, 'error');
+      await act(async () => { root = hydrateRoot(container, tree, { onRecoverableError: errors }); });
+      expect(renders).toEqual([false, true]);
+      expect(container.querySelector('input[switch]')).not.toBeNull();
+      expect(errors).not.toHaveBeenCalled();
+      expect(consoleError).not.toHaveBeenCalled();
+    } finally {
+      if (root) await act(async () => root!.unmount());
+      container.remove();
+    }
   });
 
   it('keeps unsupported browser hooks false', () => {
     const { result } = renderHook(useIOSNativeHaptics);
     expect(result.current).toBe(false);
     render(<Haptic><button>Safe</button></Haptic>);
+  });
+
+  it('returns false without throwing on hostile or malformed navigator objects', () => {
+    expect(isIOSWebKitWithoutVibration({ platform: Symbol('p'), userAgent: 'AppleWebKit' } as unknown as Navigator)).toBe(false);
+    expect(isIOSWebKitWithoutVibration({ platform: 'iPhone', userAgent: Symbol('ua') } as unknown as Navigator)).toBe(false);
+    expect(isIOSWebKitWithoutVibration({ platform: 'MacIntel', maxTouchPoints: Symbol('m'), userAgent: 'AppleWebKit' } as unknown as Navigator)).toBe(false);
+    expect(isIOSWebKitWithoutVibration({ get vibrate() { throw new Error('blocked'); } } as unknown as Navigator)).toBe(false);
+    expect(isIOSWebKitWithoutVibration({ get platform() { throw new Error('blocked'); } } as unknown as Navigator)).toBe(false);
+    expect(isIOSWebKitWithoutVibration({ platform: 'iPhone', get userAgent() { throw new Error('blocked'); } } as unknown as Navigator)).toBe(false);
+    vi.stubGlobal('navigator', { get vibrate() { throw new Error('blocked'); } });
+    const { result } = renderHook(useIOSNativeHaptics);
+    expect(result.current).toBe(false);
   });
 });

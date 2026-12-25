@@ -4,16 +4,39 @@ declare global {
   interface Window { imperativeRequests: unknown[] }
 }
 
+const SUBPIXEL_EPSILON = 0.05;
+
+async function waitForAnimations(locator: Locator) {
+  await locator.evaluateAll(async elements => {
+    const visited = new Set<Element>();
+    const animations: Animation[] = [];
+    for (const element of elements) {
+      for (let node: Element | null = element; node && !visited.has(node); node = node.parentElement) {
+        visited.add(node);
+        for (const animation of node.getAnimations()) {
+          if (animation.playState === 'running' && animation.effect?.getComputedTiming().iterations !== Infinity) {
+            animations.push(animation);
+          }
+        }
+      }
+    }
+    await Promise.allSettled(animations.map(animation => animation.finished));
+  });
+}
+
 async function expectMinimumTargets(locator: Locator, minimum: number) {
-  const undersized = await locator.evaluateAll((elements, min) => elements.flatMap(element => {
-    const rect = element.getBoundingClientRect();
-    const style = getComputedStyle(element);
-    if (style.display === 'none' || style.visibility === 'hidden' || rect.width === 0 || rect.height === 0) return [];
-    if (rect.width >= min && rect.height >= min) return [];
-    const name = element.getAttribute('aria-label') || element.textContent?.trim().replace(/\s+/g, ' ').slice(0, 50) || element.tagName;
-    return [`${name}: ${Math.round(rect.width)}×${Math.round(rect.height)}`];
-  }), minimum);
-  expect(undersized).toEqual([]);
+  await waitForAnimations(locator);
+  await expect.poll(async () => {
+    await waitForAnimations(locator);
+    return locator.evaluateAll((elements, { min, eps }) => elements.flatMap(element => {
+      const rect = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      if (style.display === 'none' || style.visibility === 'hidden' || rect.width === 0 || rect.height === 0) return [];
+      if (rect.width + eps >= min && rect.height + eps >= min) return [];
+      const name = element.getAttribute('aria-label') || element.textContent?.trim().replace(/\s+/g, ' ').slice(0, 50) || element.tagName;
+      return [`${name}: ${rect.width.toFixed(2)}×${rect.height.toFixed(2)}`];
+    }), { min: minimum, eps: SUBPIXEL_EPSILON });
+  }).toEqual([]);
 }
 
 test('the intensity control changes the custom pattern while presets retain their strengths', async ({ page, baseURL }) => {
@@ -60,6 +83,7 @@ test('imperative requests report browser acceptance for sync, awaited and timer 
 });
 
 test('imperative iOS requests remain unavailable and add no native controls', async ({ page, baseURL }) => {
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
   await page.addInitScript(() => {
     Object.defineProperties(navigator, {
       vibrate: { configurable: true, value: undefined },
@@ -70,12 +94,26 @@ test('imperative iOS requests remain unavailable and add no native controls', as
   await page.goto(new URL('docs/examples/', baseURL!).href);
   const demo = page.getByRole('region', { name: 'Imperative feedback examples' });
   await expect(demo.getByRole('button', { name: 'Request now', exact: true })).toBeEnabled();
+  await page.clock.pauseAt(new Date('2026-01-01T00:10:00Z'));
   const nativeControls = await page.locator('input[switch]').count();
-  for (const name of ['Request now', 'Request after await', 'Request from timer']) {
-    await demo.getByRole('button', { name, exact: true }).click();
-    if (name === 'Request from timer') await expect(demo.getByRole('status')).toHaveText('Waiting for timer.');
-    await expect(demo.getByRole('status')).toContainText('Request accepted: false · Route: none');
-  }
+  const status = demo.getByRole('status');
+  await expect(status).toHaveText('No request yet.');
+
+  await demo.getByRole('button', { name: 'Request now', exact: true }).click();
+  await expect(status).toContainText('Request accepted: false · Route: none');
+
+  // Switch status to the waiting state while virtual time is paused so 'Request after await' must perform its own DOM update.
+  await demo.getByRole('button', { name: 'Request from timer', exact: true }).click();
+  await expect(status).toHaveText('Waiting for timer.');
+
+  await demo.getByRole('button', { name: 'Request after await', exact: true }).click();
+  await expect(status).toContainText('Request accepted: false · Route: none');
+
+  await demo.getByRole('button', { name: 'Request from timer', exact: true }).click();
+  await expect(status).toHaveText('Waiting for timer.');
+  await page.clock.runFor(1000);
+  await expect(status).toContainText('Request accepted: false · Route: none');
+
   await expect(demo.locator('input, label, [aria-hidden]')).toHaveCount(0);
   await expect(page.locator('input[switch]')).toHaveCount(nativeControls);
 });
@@ -207,7 +245,18 @@ test('home and docs expose one main landmark and a keyboard skip link', async ({
   await expect(page.locator('#main-content')).toBeFocused();
 });
 
-test('HIG install tabs: keyboard navigation, copy action and status', async ({ page, baseURL, browserName, context }) => {
+test('HIG install tabs: keyboard navigation, copy action and status', async ({ page, baseURL }) => {
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.addInitScript(() => {
+    let copied = '';
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: (value: string) => { copied = value; return Promise.resolve(); },
+        readText: () => Promise.resolve(copied),
+      },
+    });
+  });
   await page.goto(baseURL!);
   const tabs = page.getByRole('tablist', { name: 'Package manager' });
   const bun = tabs.getByRole('tab', { name: 'bun', exact: true });
@@ -225,16 +274,13 @@ test('HIG install tabs: keyboard navigation, copy action and status', async ({ p
   await expect(tabs.getByRole('tab', { name: 'yarn' })).toBeFocused();
   const panel = page.getByRole('tabpanel');
   await expect(panel).toContainText('yarn add @bloxwap/haptic');
-  if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.clock.pauseAt(new Date('2026-01-01T00:10:00Z'));
   await panel.getByRole('button', { name: 'Copy install command' }).click();
   const status = page.locator('.package-install [role="status"]');
-  if (browserName === 'chromium') {
-    await expect(status).toHaveText('Command copied to clipboard.');
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('yarn add @bloxwap/haptic');
-  } else {
-    // Clipboard permission differs per engine; either outcome must be announced and leave the command selectable.
-    await expect(status).toHaveText(/Command copied to clipboard\.|Could not copy automatically\. The command is selected; use your keyboard copy shortcut\./);
-  }
+  await expect(status).toHaveText('Command copied to clipboard.');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('yarn add @bloxwap/haptic');
+  await page.clock.runFor(2000);
+  await expect(status).toHaveText('');
 });
 
 test('clipboard failure focuses and selects the install command for keyboard copying', async ({ page, baseURL }) => {
@@ -265,8 +311,10 @@ test('keyboard search and navigation reach a deep-linked docs page', async ({ pa
   const count = page.getByRole('button', { name: 'Count action' });
   await expect(count).toBeEnabled();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  // The closing search dialog restores focus to its trigger; focus the target once that settles.
-  await expect(async () => { await count.focus(); await expect(count).toBeFocused({ timeout: 250 }); }).toPass();
+  // Flush Radix FocusScope's unmount macrotask before focusing the target.
+  await page.evaluate(() => new Promise<void>(resolve => setTimeout(() => requestAnimationFrame(() => resolve()), 0)));
+  await count.focus();
+  await expect(count).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.locator('#interaction-result')).toContainText('Actions: 1');
   await page.keyboard.press('Tab');
@@ -325,6 +373,7 @@ test('shared shell, install, footer, and search controls meet minimum targets', 
   await expectMinimumTargets(page.locator('.package-install [role="tab"], .install-command .hig-button'), minimum);
   await expectMinimumTargets(page.locator('.footer-lockup, .footer-col a, .footer-base a'), minimum);
   await page.getByRole('button', { name: /search/i }).first().click();
+  await expect(page.getByRole('dialog')).toBeVisible();
   await expectMinimumTargets(page.locator('.search-header input, .search-header button'), minimum);
   await page.getByRole('combobox').fill('intensity');
   await expect(page.getByRole('option').first()).toBeVisible();
@@ -356,9 +405,11 @@ test('docs navigation and code controls use shared cards, targets, and visible f
   await expect(anchor).toHaveCSS('outline-width', '2px');
   if (isMobile) {
     await page.locator('[data-toc-popover-trigger]').click();
+    await expect(page.locator('[data-toc-popover-content]')).toBeVisible();
     await expectMinimumTargets(page.locator('[data-toc-popover-content] a'), minimum);
     await page.locator('[data-toc-popover-trigger]').click();
     await page.getByRole('button', { name: 'Open Sidebar', exact: true }).first().click();
+    await expect(page.locator('#nd-sidebar-mobile')).toBeVisible();
     await expect(page.getByRole('link', { name: 'API', exact: true }).first()).toBeVisible();
   } else {
     await expectMinimumTargets(page.locator('#nd-toc a'), minimum);
@@ -415,19 +466,23 @@ test('install tabs and preset grid remain readable at 320px and 200% text', asyn
   await page.goto(baseURL!);
   await page.evaluate(() => document.fonts.ready);
   const tabs = page.getByRole('tablist', { name: 'Package manager' });
+  const presetGrid = page.locator('.preset-grid');
   const expectTabsContained = async () => {
-    const outside = await tabs.evaluate(list => {
+    await expect(tabs).toBeVisible();
+    await expect.poll(() => tabs.evaluate((list, eps) => {
       const container = list.getBoundingClientRect();
       return [...list.querySelectorAll('[role="tab"]')].flatMap(tab => {
         const rect = tab.getBoundingClientRect();
-        return rect.left >= container.left && rect.right <= container.right ? [] : [tab.textContent ?? 'tab'];
+        return rect.left + eps >= container.left && rect.right - eps <= container.right ? [] : [tab.textContent ?? 'tab'];
       });
-    });
-    expect(outside).toEqual([]);
+    }, SUBPIXEL_EPSILON)).toEqual([]);
   };
-  const columnCount = () => page.locator('.preset-grid').evaluate(grid => getComputedStyle(grid).gridTemplateColumns.split(' ').length);
+  const columnCount = async () => {
+    await expect(presetGrid).toBeVisible();
+    return presetGrid.evaluate(grid => getComputedStyle(grid).gridTemplateColumns.split(' ').length);
+  };
   await expectTabsContained();
-  expect(await columnCount()).toBe(2);
+  await expect.poll(columnCount).toBe(2);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
