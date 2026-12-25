@@ -1,0 +1,9 @@
+{
+  "versions": [
+    "0.6.2"
+  ],
+  "implementationCommit": "2eb9ce42893ea161d4bcfba96c2dffef11812c9e",
+  "decidedAt": "2026-12-25T03:26:00Z",
+  "deviceCertification": "pending",
+  "reason": "The maintainer requested merging and shipping patch releases for every library. This scoped decision covers the 0.6.2 repository health sweep (#92: fuzzing crash hardening, bundle and package size reductions, test determinism, CI optimizations, dead-code removal, and documentation synchronization) and version preparation merged in #93 at commit 2eb9ce42893ea161d4bcfba96c2dffef11812c9e. Automated validation covers unit tests at 100% coverage, Chromium and WebKit browser interactions, documentation build and smoke checks, package metadata, and packed tarball checks. No physical-device observations were recorded. Physical-device and VoiceOver certification remains pending in #9 and is disclosed; this decision does not certify hardware or apply to later versions."
+}
