@@ -10,7 +10,7 @@
       "version": "0.1.0",
       "dependencies": {
         "@bloxwap/font": "0.4.0",
-        "@bloxwap/haptic": "0.6.1",
+        "@bloxwap/haptic": "0.6.2",
         "@bloxwap/hig": "0.2.0",
         "fumadocs-core": "16.19.11",
         "fumadocs-mdx": "15.6.6",
@@ -34,7 +34,7 @@
     },
     "packages/haptic": {
       "name": "@bloxwap/haptic",
-      "version": "0.6.1",
+      "version": "0.6.2",
       "devDependencies": {
         "@axe-core/playwright": "4.14.1",
         "@playwright/test": "1.66.1",

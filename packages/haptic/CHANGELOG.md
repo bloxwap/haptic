@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.2 — 2026-12-25
+
+Repository health sweep: crash hardening, bundle and package size reductions, test determinism, CI optimizations, dead-code removal, and documentation synchronization (#92).
+
+- Harden runtime edge cases discovered through fuzzing across `prepareFeedback`, `triggerHaptic`, `isIOSWebKitWithoutVibration`, `createHapticAdapter`, `<Haptic>` overlay unmount handling, `BrowserFeedback`, `createHapticLanes`, and the realm-wide enable gate, with deterministic regression tests at 100% line/branch/function/statement coverage.
+- Reduce bundle and package size by precompiling web `haptics` cues, removing unused runtime dependencies/assets/sourcemaps, and optimizing docs assets and shared MDX page helpers.
+- Harden Vitest and Playwright test determinism (ephemeral server ports, virtual clocks, deterministic timer/rAF mocks) and optimize CI execution speed while keeping required `verify` and `build` PR checks and OIDC-only trusted publishing.
+- Synchronize `README.md`, `packages/haptic/README.md`, `apps/docs/`, and CI/release documentation with the current codebase.
+
+Physical-device and VoiceOver certification remains pending in issue #9; automated checks do not establish tactile output.
+
 ## 0.6.1 — 2026-12-22
 
 Security hardening, dependency updates, and release pipeline fixes.
